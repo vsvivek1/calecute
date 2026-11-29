@@ -39,17 +39,18 @@ final energyCourse = CourseConfig(
   termsUrl: 'https://calecutech.com/apps/recallio-energy-manager/terms',
   deleteAccountUrl: 'https://calecutech.com/apps/recallio-energy-manager/delete-account',
   inviteUrl: 'https://calecutech.com/rewards?app=recallio-energy-manager',
-  // Each paper is a one-time Play product at Rs 1,000, paid at checkout. A
-  // coupon picks the paper_N_offPP product (PP% off). The first 20 cards of
-  // every paper are free.
+  // Three one-time plans for the whole course (all four papers), valid
+  // until the exam (vivek, 2026-11-29): Basic ₹199, Standard ₹449, Premium
+  // ₹499 ("Best value"). What each plan opens is PlanFeature in
+  // recallio_core; Play products are listed in docs/recallio/PRICING.md.
+  // The first 20 cards of every paper stay free.
   pricing: const CoursePricing(
     freeCardsPerSection: 20,
-    productIds: {1: 'paper_1', 2: 'paper_2', 3: 'paper_3', 4: 'paper_4'},
-    priceLabel: '₹1,000',
-    myPapersRpc: 'em_my_papers',
-    redeemRpc: 'em_redeem_coupon',
-    verifyFunction: 'em-play-verify',
+    prices: {PlanTier.basic: 199, PlanTier.standard: 449, PlanTier.premium: 499},
+    myPlanRpc: 'em_my_plan',
     applyCouponRpc: 'em_apply_coupon',
+    verifyFunction: 'em-play-verify',
+    aiFunction: 'em-ai-help',
   ),
   examChecklist: const [
     'Admit card and photo ID',

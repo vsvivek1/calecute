@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../access/paper_access.dart';
+import '../access/plan_access.dart';
+import '../access/plans.dart';
 import '../data/auth.dart';
 import '../study/study_controller.dart';
 import 'strings.dart';
 
-/// Home-feed card offering to unlock a paper whose free cards are running
-/// out. Shown only between sittings, never inside one.
+/// Home-feed card when the free cards of a paper are nearly used up. Shown
+/// only between sittings, never inside one.
 class UnlockCard extends StatelessWidget {
   const UnlockCard({super.key, required this.controller, required this.section, this.auth});
   final StudyController controller;
@@ -18,8 +19,7 @@ class UnlockCard extends StatelessWidget {
     final t = T.of(context);
     final c = controller;
     final s = Theme.of(context).colorScheme;
-    final name = c.config.section(section).name;
-    final left = c.freeLeft(section);
+    final pr = c.config.pricing!;
     return Card(
       elevation: 0,
       color: s.secondaryContainer,
@@ -27,72 +27,78 @@ class UnlockCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(t.unlockTitle(name),
+          Text(t.unlockTitle(c.config.section(section).short),
               style: Theme.of(context).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          Text(t.freeLeftLine(left), style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(t.freeLeftLine(c.freeLeft(section)), style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
-          Text(t.unlockBody(c.config.pricing!.freeCardsPerSection), style: const TextStyle(height: 1.4)),
+          Text(t.unlockBody(pr.freeCardsPerSection), style: const TextStyle(height: 1.4)),
           const SizedBox(height: 12),
-          UnlockButtons(controller: c, section: section, auth: auth),
+          FilledButton.icon(
+            onPressed: () => showPlansSheet(context, c, auth),
+            icon: const Icon(Icons.lock_open),
+            label: Text(t.seePlansFrom(CoursePricing.format(pr.currency, pr.priceOf(PlanTier.basic)))),
+          ),
         ]),
       ),
     );
   }
 }
 
-/// "Add to cart" for one paper, with sign-in first.
-class UnlockButtons extends StatelessWidget {
-  const UnlockButtons({super.key, required this.controller, required this.section, this.auth});
+/// A small card for a feature the learner's plan does not include yet.
+class LockedFeatureCard extends StatelessWidget {
+  const LockedFeatureCard({super.key, required this.controller, required this.text, this.auth});
   final StudyController controller;
-  final int section;
+  final String text;
   final AuthGateway? auth;
 
   @override
   Widget build(BuildContext context) {
     final t = T.of(context);
-    final a = controller.access!;
-    if (!a.signedIn) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(t.signInToUnlock),
-        const SizedBox(height: 8),
-        if (auth != null)
-          FilledButton.icon(onPressed: auth!.signIn, icon: const Icon(Icons.login), label: Text(t.signIn)),
-      ]);
-    }
-    return FilledButton.icon(
-      onPressed: () {
-        a.addToCart(section);
-        showCartSheet(context, controller);
-      },
-      icon: const Icon(Icons.shopping_cart_outlined),
-      label: Text('${t.addToCart} · ${a.priceOf(section)}'),
+    final s = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(color: s.surfaceContainerHighest, borderRadius: BorderRadius.circular(16)),
+      child: Row(children: [
+        Icon(Icons.lock_outline, color: s.onSurfaceVariant),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, style: TextStyle(color: s.onSurfaceVariant, height: 1.35))),
+        TextButton(onPressed: () => showPlansSheet(context, controller, auth), child: Text(t.seePlans)),
+      ]),
     );
   }
 }
 
-/// The cart: pick papers, apply a coupon, check out through Google Play.
-Future<void> showCartSheet(BuildContext context, StudyController controller) {
+/// The three plans, with the learner's own price for each, a coupon field
+/// for a new plan, and Google Play checkout.
+Future<void> showPlansSheet(BuildContext context, StudyController controller, AuthGateway? auth) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (_) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: CartView(controller: controller),
+      child: DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.9,
+        maxChildSize: 0.95,
+        builder: (context, scroll) => PlansView(controller: controller, auth: auth, scroll: scroll),
+      ),
     ),
   );
 }
 
-class CartView extends StatefulWidget {
-  const CartView({super.key, required this.controller});
+class PlansView extends StatefulWidget {
+  const PlansView({super.key, required this.controller, this.auth, this.scroll});
   final StudyController controller;
+  final AuthGateway? auth;
+  final ScrollController? scroll;
 
   @override
-  State<CartView> createState() => _CartViewState();
+  State<PlansView> createState() => _PlansViewState();
 }
 
-class _CartViewState extends State<CartView> {
+class _PlansViewState extends State<PlansView> {
   final _code = TextEditingController();
   String? _codeError;
   bool _applying = false;
@@ -108,7 +114,7 @@ class _CartViewState extends State<CartView> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  Future<void> _apply(PaperAccess a) async {
+  Future<void> _apply(PlanAccess a) async {
     final t = T.of(context);
     setState(() {
       _applying = true;
@@ -128,8 +134,8 @@ class _CartViewState extends State<CartView> {
     }
   }
 
-  Future<void> _checkout(PaperAccess a) async {
-    final msg = await a.checkout();
+  Future<void> _buy(PlanAccess a, PlanTier p) async {
+    final msg = await a.buy(p);
     if (!mounted) return;
     if (msg == null) {
       _snack(a.takeMessage() ?? 'Done');
@@ -142,89 +148,80 @@ class _CartViewState extends State<CartView> {
   @override
   Widget build(BuildContext context) {
     final t = T.of(context);
-    final c = widget.controller;
-    final a = c.access!;
+    final a = widget.controller.access!;
+    final auth = widget.auth;
     return ListenableBuilder(
       listenable: a,
       builder: (context, _) {
-        final locked = [for (final s in c.config.sections) if (!a.owns(s.id)) s];
-        final busy = a.checkingOut || _applying;
+        final busy = a.buying != null || _applying;
+        final theme = Theme.of(context);
         return SafeArea(
           child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            controller: widget.scroll,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
             children: [
-              Text(t.cartTitle,
-                  style: Theme.of(context).textTheme.headlineSmall!.copyWith(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              if (locked.isEmpty) Text(t.owned),
-              for (final s in locked)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: a.inCart(s.id),
-                  onChanged: busy ? null : (_) => a.toggleCart(s.id),
-                  title: Text(s.name),
-                  subtitle: a.buying == s.id ? Text(t.working) : null,
-                  secondary: a.discountPct > 0
-                      ? Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          Text(a.priceOf(s.id),
-                              style: const TextStyle(decoration: TextDecoration.lineThrough, fontSize: 12)),
-                          Text(a.cartPriceOf(s.id), style: const TextStyle(fontWeight: FontWeight.w700)),
-                        ])
-                      : Text(a.priceOf(s.id), style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(t.plansTitle, style: theme.textTheme.headlineSmall!.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text(t.plansNote, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+              if (a.paid) ...[
+                const SizedBox(height: 4),
+                Text(t.upgradeNote, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+              ],
+              const SizedBox(height: 16),
+              for (final p in CoursePricing.paid)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _PlanCard(
+                    plan: p,
+                    access: a,
+                    busy: busy,
+                    onBuy: a.signedIn && a.canBuy ? () => _buy(a, p) : null,
+                  ),
                 ),
-              if (locked.isNotEmpty && a.cart.isEmpty)
-                Padding(padding: const EdgeInsets.only(top: 4), child: Text(t.cartEmpty)),
-              const Divider(height: 28),
-              if (a.coupon != null)
-                Row(children: [
-                  const Icon(Icons.local_offer_outlined, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(t.couponOff(a.discountPct, a.coupon!))),
-                  TextButton(onPressed: busy ? null : a.removeCoupon, child: Text(t.removeCoupon)),
-                ])
-              else
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _code,
-                      enabled: !busy,
-                      textCapitalization: TextCapitalization.characters,
-                      decoration: InputDecoration(
-                        labelText: t.couponCode,
-                        errorText: _codeError,
-                        isDense: true,
-                        border: const OutlineInputBorder(),
+              if (!a.signedIn) ...[
+                Text(t.signInToUnlock),
+                const SizedBox(height: 8),
+                if (auth != null)
+                  FilledButton.icon(onPressed: auth.signIn, icon: const Icon(Icons.login), label: Text(t.signIn)),
+                const SizedBox(height: 12),
+              ] else if (!a.canBuy) ...[
+                Text(t.buyOnAndroid),
+                const SizedBox(height: 12),
+              ],
+              if (a.signedIn && !a.paid) ...[
+                if (a.coupon != null)
+                  Row(children: [
+                    const Icon(Icons.local_offer_outlined, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(t.couponOff(a.discountPct, a.coupon!))),
+                    TextButton(onPressed: busy ? null : a.removeCoupon, child: Text(t.removeCoupon)),
+                  ])
+                else
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _code,
+                        enabled: !busy,
+                        textCapitalization: TextCapitalization.characters,
+                        decoration: InputDecoration(
+                          labelText: t.couponCode,
+                          errorText: _codeError,
+                          isDense: true,
+                          border: const OutlineInputBorder(),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.tonal(
-                    onPressed: busy ? null : () => _apply(a),
-                    child: Text(_applying ? t.working : t.apply),
-                  ),
-                ]),
-              const SizedBox(height: 16),
-              Row(children: [
-                Text(t.total, style: Theme.of(context).textTheme.titleMedium),
-                const Spacer(),
-                if (a.discountPct > 0 && a.cart.isNotEmpty) ...[
-                  Text(a.cartFullTotal, style: const TextStyle(decoration: TextDecoration.lineThrough)),
-                  const SizedBox(width: 8),
-                ],
-                Text(a.cartTotal,
-                    style: Theme.of(context).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w700)),
-              ]),
-              const SizedBox(height: 12),
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      onPressed: busy ? null : () => _apply(a),
+                      child: Text(_applying ? t.working : t.apply),
+                    ),
+                  ]),
+              ],
               if (a.canBuy) ...[
-                FilledButton(
-                  onPressed: busy || a.cart.isEmpty ? null : () => _checkout(a),
-                  child: Text(a.checkingOut ? t.working : t.checkoutFor(a.cartTotal)),
-                ),
-                const SizedBox(height: 8),
-                Text(t.checkoutNote, style: Theme.of(context).textTheme.bodySmall),
-              ] else
-                Text(t.buyOnAndroid),
+                const SizedBox(height: 12),
+                Text(t.checkoutNote, style: theme.textTheme.bodySmall),
+              ],
             ],
           ),
         );
@@ -233,9 +230,95 @@ class _CartViewState extends State<CartView> {
   }
 }
 
-/// Profile-sheet section: each enrolled paper, owned or free, plus the cart.
-class PapersSection extends StatelessWidget {
-  const PapersSection({super.key, required this.controller, this.auth});
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({required this.plan, required this.access, required this.busy, required this.onBuy});
+  final PlanTier plan;
+  final PlanAccess access;
+  final bool busy;
+  final VoidCallback? onBuy;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = T.of(context);
+    final s = Theme.of(context).colorScheme;
+    final pr = access.pricing;
+    final best = plan == pr.bestValue;
+    final current = access.tier == plan;
+    final below = access.tier.index > plan.index;
+    final canBuy = plan.index > access.tier.index;
+    final list = access.listPrice(plan);
+    final pay = access.payPrice(plan);
+    final prev = PlanTier.values[plan.index - 1];
+    final gap = pr.priceOf(plan) - pr.priceOf(prev);
+    return Container(
+      decoration: BoxDecoration(
+        color: best ? s.primaryContainer.withValues(alpha: 0.55) : s.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: best ? s.primary : s.outlineVariant, width: best ? 2 : 1),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text(t.planName(plan), style: Theme.of(context).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(width: 8),
+          if (best)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(color: s.primary, borderRadius: BorderRadius.circular(20)),
+              child: Text(t.bestValue, style: TextStyle(color: s.onPrimary, fontSize: 12.5, fontWeight: FontWeight.w700)),
+            ),
+          const Spacer(),
+          if (canBuy && pay != list) ...[
+            Text(list, style: const TextStyle(decoration: TextDecoration.lineThrough)),
+            const SizedBox(width: 6),
+          ],
+          Text(canBuy ? pay : list, style: Theme.of(context).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w800)),
+        ]),
+        if (best && prev != PlanTier.free && gap > 0) ...[
+          const SizedBox(height: 2),
+          Text(t.onlyMore(CoursePricing.format(pr.currency, gap), prev),
+              style: TextStyle(color: s.primary, fontWeight: FontWeight.w600)),
+        ],
+        const SizedBox(height: 10),
+        if (prev != PlanTier.free)
+          Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(t.planIncludes(prev), style: TextStyle(color: s.onSurfaceVariant))),
+        for (final f in PlanFeature.addedBy(plan))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.check_circle, size: 20, color: s.primary),
+              const SizedBox(width: 8),
+              Expanded(child: Text(t.featureName(f), style: const TextStyle(height: 1.3))),
+            ]),
+          ),
+        const SizedBox(height: 8),
+        if (current || below)
+          Chip(avatar: const Icon(Icons.verified, size: 18), label: Text(current ? t.planCurrent : t.inPlan(access.tier)))
+        else
+          SizedBox(
+            width: double.infinity,
+            child: best
+                ? FilledButton(
+                    onPressed: busy ? null : onBuy,
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                    child: Text(access.buying == plan ? t.working : _label(t)),
+                  )
+                : FilledButton.tonal(
+                    onPressed: busy ? null : onBuy,
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                    child: Text(access.buying == plan ? t.working : _label(t)),
+                  ),
+          ),
+      ]),
+    );
+  }
+
+  String _label(T t) => access.paid ? t.upgradeTo(plan, access.payPrice(plan)) : t.getPlan(plan, access.payPrice(plan));
+}
+
+/// Profile-sheet section: the learner's plan and a way to see or upgrade it.
+class PlanSection extends StatelessWidget {
+  const PlanSection({super.key, required this.controller, this.auth});
   final StudyController controller;
   final AuthGateway? auth;
 
@@ -245,25 +328,21 @@ class PapersSection extends StatelessWidget {
     final c = controller;
     final a = c.access!;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      for (final sec in c.config.sections)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(children: [
-            Expanded(child: Text(sec.name)),
-            if (a.owns(sec.id))
-              Chip(avatar: const Icon(Icons.lock_open, size: 18), label: Text(t.owned))
-            else
-              Text(t.freeCards(c.config.pricing!.freeCardsPerSection)),
-          ]),
+      Row(children: [
+        Expanded(
+          child: Text(a.paid ? t.planName(a.tier) : t.freeCards(c.config.pricing!.freeCardsPerSection),
+              style: const TextStyle(fontWeight: FontWeight.w600)),
         ),
-      if (a.owned.length < c.config.sections.length)
-        a.signedIn
-            ? FilledButton.tonalIcon(
-                onPressed: () => showCartSheet(context, c),
-                icon: const Icon(Icons.shopping_cart_outlined),
-                label: Text(t.openCart(a.cart.length)),
-              )
-            : Text(t.signInToUnlock),
+        if (a.paid) const Icon(Icons.verified),
+      ]),
+      if (a.tier != PlanTier.premium) ...[
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          onPressed: () => showPlansSheet(context, c, auth),
+          icon: const Icon(Icons.workspace_premium_outlined),
+          label: Text(t.seePlans),
+        ),
+      ],
     ]);
   }
 }

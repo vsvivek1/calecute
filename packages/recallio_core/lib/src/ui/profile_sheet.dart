@@ -73,7 +73,7 @@ class _Profile extends StatelessWidget {
                   ]),
           ),
         if (c.access != null && c.config.pricing != null)
-          section(t.papersTitle, PapersSection(controller: c, auth: auth)),
+          section(t.yourPlan, PlanSection(controller: c, auth: auth)),
         section(
           t.examDate,
           ExamDateField(

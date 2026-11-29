@@ -46,4 +46,33 @@ void main() {
     await tester.pump();
     expect(rated, StudyRating.understood);
   });
+
+  testWidgets('without step-by-step, a numerical shows its answer and what Premium adds', (tester) async {
+    var plansOpened = false;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: StudyCardView(
+          card: math,
+          mode: ReviewMode.learn,
+          progress: null,
+          sectionName: 'Paper 2',
+          initialScreen: 0,
+          initialElapsed: 0,
+          onScreen: (_, _) {},
+          onRate: (_, _) {},
+          stepByStep: false,
+          onLockedSteps: () => plansOpened = true,
+        ),
+      ),
+    ));
+    // The "solve it on paper" screen gives time to work it out first.
+    await tester.pump(const Duration(seconds: 181));
+    await tester.tap(find.text('Show answer'));
+    await tester.pump();
+    expect(find.text('Heat output'), findsNothing);
+    expect(find.text('82%'), findsOneWidget);
+    expect(find.textContaining('Premium shows every step'), findsOneWidget);
+    await tester.tap(find.text('See plans'));
+    expect(plansOpened, isTrue);
+  });
 }

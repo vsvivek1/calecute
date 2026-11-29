@@ -175,6 +175,13 @@ export const PROCESSORS: Record<string, Processor[]> = {
       policy: "https://policies.google.com/privacy",
     },
   ],
+  anthropic: [
+    {
+      name: "Anthropic PBC",
+      role: "Writes the answer when you use AI doubt help. It receives the study card on screen and the doubt you typed, never your name or email, and under its commercial terms does not use them to train its models.",
+      policy: "https://www.anthropic.com/legal/privacy",
+    },
+  ],
   hosting: [
     {
       name: "Vercel Inc. and Neon Inc.",
@@ -1065,9 +1072,16 @@ export const APPS: AppEntry[] = [
       },
       {
         category: "Purchases",
-        items: ["Which papers you have unlocked", "How each was unlocked (Google Play order id or coupon code)"],
+        items: ["Your plan (Basic, Standard or Premium) and any paper you unlocked earlier", "How each was bought (Google Play order id or coupon code)"],
         purpose:
-          "Unlocking the papers you paid for and restoring them on another phone or on the web. The payment itself is handled entirely by Google Play — we never see your card, UPI or bank details.",
+          "Opening the plan you paid for and restoring it on another phone or on the web. The payment itself is handled entirely by Google Play — we never see your card, UPI or bank details.",
+        optional: true,
+      },
+      {
+        category: "AI doubt help",
+        items: ["The doubts you type and the answers AI gave", "Whether you reported an answer"],
+        purpose:
+          "Premium only, and only when you ask. Kept to apply the daily limit of 30 doubts and to check answers you report. Deleted with your account.",
         optional: true,
       },
     ],
@@ -1081,7 +1095,7 @@ export const APPS: AppEntry[] = [
         why: "Signing in and backing up your study record. Studying works offline; the cards are inside the app.",
       },
     ],
-    processors: ["google", "supabase", "play_billing"],
+    processors: ["google", "supabase", "play_billing", "anthropic"],
     qr: undefined,
     iconSrc: undefined,
     availabilityNote:
@@ -1089,23 +1103,25 @@ export const APPS: AppEntry[] = [
     features: [
       "Every card comes from the BEE guide books for Papers 1 to 4 and names the page it came from.",
       "The app decides what you study each day, counted back from your exam date, with built-in revision weeks and a two-day cram mode.",
-      "Worked numericals one step at a time, with the reason for each step.",
+      "Worked numericals for every paper; Premium solves each one step by step, with the reason for each step.",
+      "After the day's cards: a day quiz, full model tests for each paper, your mistakes list and past BEE papers with answers.",
       "Four honest buttons after each card — Didn't get it, Tough, Understood, So simple — and the card comes back when you need it.",
       "Works offline; sign in to use the same progress on phone and web.",
-      "The first 20 cards of every paper are free; unlock a paper for ₹1,000, once, with no subscription.",
+      "The first 20 cards of every paper are free; then one plan for all four papers, paid once: Basic ₹199, Standard ₹449 or Premium ₹499, with no subscription.",
     ],
-    policyUpdated: "October 22, 2026",
+    policyUpdated: "November 29, 2026",
     serviceName: "the Recallio Energy Manager service",
     signInHelp:
       "Signing in is optional and uses Google only. If sign-in fails, check that the Google account has a verified email address. Progress made before signing in stays on the device and is uploaded when you sign in.",
     deletes: [
       "Your settings: papers, exam date, study times and language",
       "Your entire study record — every card's schedule and every rating",
+      "The doubts you asked AI help and its answers",
     ],
     retainsOnDelete:
-      "Which papers you unlocked, and the Google Play order id or coupon behind each, are kept as a purchase record so a paper you paid for is never lost. Nothing identifying your study is kept. Your Google sign-in itself is shared with other Calecute Recallio apps; to remove it as well, write to us from that address.",
+      "Which plan you bought (and any paper you unlocked earlier), with the Google Play order id or coupon behind it, is kept as a purchase record so nothing you paid for is lost. The doubts you asked AI help are deleted with your account. Nothing identifying your study is kept. Your Google sign-in itself is shared with other Calecute Recallio apps; to remove it as well, write to us from that address.",
     terms: {
-      updated: "October 22, 2026",
+      updated: "November 29, 2026",
       intro:
         "These terms apply to the Recallio Energy Manager app and web app. Where they differ from our general terms of service, these take precedence for this app.",
       sections: [
@@ -1124,10 +1140,12 @@ export const APPS: AppEntry[] = [
           ],
         },
         {
-          heading: "Free cards, paid papers and refunds",
+          heading: "Free cards, plans and refunds",
           body: [
-            "The first 20 cards of every paper are free, so you can judge the method before paying. A paper is unlocked by a one-time Google Play purchase of ₹1,000 or by a coupon code we issue. There is no subscription and nothing renews.",
-            "An unlocked paper is tied to your Google sign-in and stays unlocked on every phone and on the web. Sign in with the same account to restore it.",
+            "The first 20 cards of every paper are free, so you can judge the method before paying. After that you choose one plan for all four papers, bought once on Google Play and valid until your exam: Basic ₹199 (every daily card and the day quizzes), Standard ₹449 (adds model tests, revision weeks and the mistakes list) or Premium ₹499 (adds AI doubt help, cram mode, step-by-step numerical solutions, past papers with answers and the weekly report). There is no subscription and nothing renews.",
+            "You can move to a higher plan at any time and pay only the difference. A coupon code we issue can lower the price of a new plan or open Premium. If you unlocked a paper before these plans, you have Premium.",
+            "AI doubt help answers questions about the card on screen, up to 30 a day. Its answers can be wrong; use Report on any answer that looks wrong and check important points against the guide books.",
+            "Your plan is tied to your Google sign-in and stays open on every phone and on the web. Sign in with the same account to restore it.",
             "Google is the merchant of record for Play purchases. Refunds follow Google Play's refund policy and are requested through Google; we cannot reverse a Play charge ourselves.",
           ],
         },

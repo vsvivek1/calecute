@@ -47,6 +47,9 @@ class StudyCardView extends StatefulWidget {
     required this.initialElapsed,
     required this.onScreen,
     required this.onRate,
+    this.stepByStep = true,
+    this.onLockedSteps,
+    this.onAsk,
   });
 
   final CourseCard card;
@@ -57,6 +60,14 @@ class StudyCardView extends StatefulWidget {
   final int initialElapsed;
   final void Function(int screen, int elapsed) onScreen;
   final void Function(StudyRating rating, int seconds) onRate;
+
+  /// False on plans without step-by-step numericals: a numerical shows its
+  /// question and final answer, with a note on what Premium adds.
+  final bool stepByStep;
+  final VoidCallback? onLockedSteps;
+
+  /// Opens "Ask a doubt" (or the plans, when the plan lacks it).
+  final VoidCallback? onAsk;
 
   @override
   State<StudyCardView> createState() => _StudyCardViewState();
@@ -73,6 +84,7 @@ class _StudyCardViewState extends State<StudyCardView> {
   bool _busy = false;
 
   CourseCard get c => widget.card;
+  bool get _stepsLocked => c.kind == CardKind.math && !widget.stepByStep && c.steps.isNotEmpty;
   bool get _review => widget.mode != ReviewMode.learn;
 
   @override
@@ -180,6 +192,48 @@ class _StudyCardViewState extends State<StudyCardView> {
 
       case CardKind.math:
       case CardKind.steps:
+        final locked = _stepsLocked;
+        Widget lockedNote() => _Panel(
+              title: t.stepsLocked,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: widget.onLockedSteps,
+                  icon: const Icon(Icons.lock_outline, size: 18),
+                  label: Text(t.seePlans),
+                ),
+              ),
+            );
+        if (locked) {
+          return [
+            _Screen(
+              kind: ScreenKind.practice,
+              minText: c.prompt,
+              footer: _Footer.reveal,
+              speak: c.prompt,
+              body: (_, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(c.prompt, style: key.copyWith(fontSize: 20)),
+                const SizedBox(height: 16),
+                Text(t.solveOnPaper, style: muted),
+              ]),
+            ),
+            _Screen(
+              kind: ScreenKind.factRecall,
+              minText: '${c.answer} ${c.why ?? ''}',
+              footer: _Footer.rate,
+              speak: c.answer,
+              body: (_, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(c.prompt, style: muted, maxLines: 4, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 16),
+                _AnswerBox(label: t.answer, text: c.answer, style: key),
+                const SizedBox(height: 16),
+                whyBlock(c.why),
+                const SizedBox(height: 12),
+                lockedNote(),
+              ]),
+            ),
+          ];
+        }
         final stepKind = c.kind == CardKind.math ? ScreenKind.mathStep : ScreenKind.step;
         final answerScreen = _Screen(
           kind: ScreenKind.factRecall,
@@ -304,6 +358,7 @@ class _StudyCardViewState extends State<StudyCardView> {
         section: widget.sectionName,
         label: t.simpler,
         onSpeak: () => _speak(text),
+        onAsk: widget.onAsk,
         body: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(c.answer, style: theme.textTheme.titleLarge!.copyWith(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 16),
@@ -338,7 +393,7 @@ class _StudyCardViewState extends State<StudyCardView> {
           _Footer.reveal => SizedBox(
               width: double.infinity,
               child: GatedButton(
-                label: c.kind == CardKind.fact ? t.showAnswer : t.showWorking,
+                label: c.kind == CardKind.fact || _stepsLocked ? t.showAnswer : t.showWorking,
                 progress: p,
                 onPressed: () => _advance(elapsed),
               ),
@@ -366,6 +421,7 @@ class _StudyCardViewState extends State<StudyCardView> {
           label: s.label,
           dots: screens.length > 2 ? (idx, screens.length) : null,
           onSpeak: () => _speak(s.speak),
+          onAsk: widget.onAsk,
           body: s.body(context, _showExplain),
           footer: footer,
         );
@@ -381,6 +437,7 @@ class _Shell extends StatelessWidget {
     required this.body,
     required this.footer,
     required this.onSpeak,
+    this.onAsk,
     this.label,
     this.dots,
   });
@@ -392,10 +449,12 @@ class _Shell extends StatelessWidget {
   final Widget body;
   final Widget footer;
   final VoidCallback onSpeak;
+  final VoidCallback? onAsk;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final t = T.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -407,6 +466,12 @@ class _Shell extends StatelessWidget {
               if (label != null) _Chip(label!),
             ]),
           ),
+          if (onAsk != null)
+            IconButton(
+              tooltip: t.askDoubt,
+              onPressed: onAsk,
+              icon: const Icon(Icons.help_outline),
+            ),
           IconButton(
             tooltip: 'Read aloud',
             onPressed: onSpeak,

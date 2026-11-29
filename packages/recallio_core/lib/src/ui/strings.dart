@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../access/plans.dart';
+
 /// UI labels in English and Malayalam. Course content keeps its own
 /// language; only the app's own words switch here.
 class T {
@@ -124,33 +126,102 @@ class T {
   String get letsGo => _("Let's start", 'തുടങ്ങാം');
   String get howItWorks => _('The app plans every day for you: a few cards at a time, at your study times. Every paper you pick is covered in 100 days, then revision runs till the exam. You can stretch the plan later in Profile.', 'ഓരോ ദിവസത്തെയും പഠനം ആപ്പ് തീരുമാനിക്കും: പഠനസമയങ്ങളിൽ കുറച്ച് കാർഡുകൾ വീതം. തിരഞ്ഞെടുക്കുന്ന ഓരോ പേപ്പറും 100 ദിവസത്തിൽ പൂർത്തിയാകും, പിന്നെ പരീക്ഷ വരെ റിവിഷൻ. പിന്നീട് പ്രൊഫൈലിൽ പദ്ധതി നീട്ടാം.');
 
-  // Paid papers
-  String get papersTitle => _('Your papers', 'നിങ്ങളുടെ പേപ്പറുകൾ');
-  String get owned => _('Unlocked', 'തുറന്നു');
-  String freeCards(int n) => _('$n free cards', '$n സൗജന്യ കാർഡുകൾ');
+  // Plans
+  String planName(PlanTier p) => switch (p) {
+        PlanTier.free => _('Free cards', 'സൗജന്യ കാർഡുകൾ'),
+        PlanTier.basic => _('Basic', 'ബേസിക്'),
+        PlanTier.standard => _('Standard', 'സ്റ്റാൻഡേർഡ്'),
+        PlanTier.premium => _('Premium', 'പ്രീമിയം'),
+      };
+  String featureName(PlanFeature f) => switch (f) {
+        PlanFeature.allCards => _('Every daily study card of every paper', 'എല്ലാ പേപ്പറുകളിലെയും എല്ലാ ദിവസ പഠന കാർഡുകളും'),
+        PlanFeature.dayQuiz => _('Day quiz on what you studied', 'അന്ന് പഠിച്ചതിൽ ഒരു ചെറു ക്വിസ്'),
+        PlanFeature.modelTests => _('Full model tests for every paper', 'എല്ലാ പേപ്പറുകൾക്കും മുഴുവൻ മോഡൽ ടെസ്റ്റുകൾ'),
+        PlanFeature.revision => _('Revision weeks before the exam', 'പരീക്ഷയ്ക്ക് മുമ്പ് റിവിഷൻ ആഴ്ചകൾ'),
+        PlanFeature.mistakes => _('Mistakes list to fix what you got wrong', 'തെറ്റിയവ ശരിയാക്കാൻ തെറ്റുകളുടെ ലിസ്റ്റ്'),
+        PlanFeature.aiHelp => _('AI doubt help on any card', 'ഏതു കാർഡിലും AI സംശയനിവാരണം'),
+        PlanFeature.cram => _('2-day cram mode before the exam', 'പരീക്ഷയ്ക്ക് മുമ്പുള്ള 2 ദിവസം ക്രാം മോഡ്'),
+        PlanFeature.stepByStep => _('Step-by-step numerical solutions', 'ന്യൂമറിക്കലുകൾ ഘട്ടം ഘട്ടമായി'),
+        PlanFeature.pastPapers => _('Past papers with answers', 'മുൻ ചോദ്യപേപ്പറുകൾ ഉത്തരങ്ങളോടെ'),
+        PlanFeature.reports => _('Weekly progress reports', 'ആഴ്ചതോറും പുരോഗതി റിപ്പോർട്ട്'),
+      };
+  String get plansTitle => _('Choose your plan', 'നിങ്ങളുടെ പ്ലാൻ തിരഞ്ഞെടുക്കൂ');
+  String get plansNote => _('One-time payment, valid until your exam. No subscription.', 'ഒറ്റത്തവണ പണമടവ്, പരീക്ഷ വരെ. സബ്സ്ക്രിപ്ഷൻ ഇല്ല.');
+  String get yourPlan => _('Your plan', 'നിങ്ങളുടെ പ്ലാൻ');
+  String get bestValue => _('Best value', 'ഏറ്റവും ലാഭം');
+  String get planCurrent => _('Current plan', 'ഇപ്പോഴത്തെ പ്ലാൻ');
+  String planIncludes(PlanTier below) => _('Everything in ${planName(below)}, plus:', '${planName(below)}-ലുള്ളതെല്ലാം, കൂടാതെ:');
+  String onlyMore(String amount, PlanTier than) => _('Only $amount more than ${planName(than)}', '${planName(than)}-നേക്കാൾ $amount മാത്രം കൂടുതൽ');
+  String getPlan(PlanTier p, String price) => _('Get ${planName(p)} · $price', '${planName(p)} എടുക്കാം · $price');
+  String upgradeTo(PlanTier p, String price) => _('Upgrade to ${planName(p)} · $price', '${planName(p)}-ലേക്ക് മാറാം · $price');
+  String get upgradeNote => _('Upgrading costs only the difference.', 'മാറുമ്പോൾ വ്യത്യാസമുള്ള തുക മാത്രം.');
+  String get seePlans => _('See plans', 'പ്ലാനുകൾ കാണുക');
+  String seePlansFrom(String price) => _('See plans · from $price', 'പ്ലാനുകൾ കാണുക · $price മുതൽ');
+  String inPlan(PlanTier p) => _('In ${planName(p)}', '${planName(p)}-ൽ');
+  String lockedFeature(PlanFeature f) => _('${featureName(f)} — in ${planName(f.tier)}', '${featureName(f)} — ${planName(f.tier)}-ൽ');
+  String get freeCardsPlan => _('Try the first cards of each paper', 'ഓരോ പേപ്പറിലെയും ആദ്യ കാർഡുകൾ സൗജന്യം');
+  String freeCards(int n) => _('$n free cards a paper', 'ഓരോ പേപ്പറിലും $n സൗജന്യ കാർഡുകൾ');
   String freeLeftLine(int n) => n == 0
       ? _('Free cards done.', 'സൗജന്യ കാർഡുകൾ കഴിഞ്ഞു.')
       : _('$n free cards left.', 'ഇനി $n സൗജന്യ കാർഡുകൾ.');
-  String unlockTitle(String paper) => _('Unlock $paper', '$paper തുറക്കാം');
+  String unlockTitle(String paper) => _('Keep going with $paper', '$paper തുടർന്ന് പഠിക്കാം');
   String unlockBody(int free) => _(
-      'You can try the first $free cards of each paper free. Unlock a paper once to study all of it until your exam, with revision and cram mode.',
-      'ഓരോ പേപ്പറിലെയും ആദ്യ $free കാർഡുകൾ സൗജന്യമാണ്. ഒരു തവണ പേപ്പർ തുറന്നാൽ പരീക്ഷ വരെ മുഴുവനും, റിവിഷനും ക്രാം മോഡും ഉൾപ്പെടെ പഠിക്കാം.');
-  String buyFor(String price) => _('Unlock for $price', '$price-ന് തുറക്കുക');
-  String get haveCoupon => _('I have a coupon code', 'എനിക്ക് കൂപ്പൺ കോഡ് ഉണ്ട്');
+      'The first $free cards of each paper are free. A plan opens every card of every paper until your exam.',
+      'ഓരോ പേപ്പറിലെയും ആദ്യ $free കാർഡുകൾ സൗജന്യമാണ്. ഒരു പ്ലാൻ എടുത്താൽ പരീക്ഷ വരെ എല്ലാ പേപ്പറുകളിലെയും എല്ലാ കാർഡുകളും തുറക്കും.');
   String get couponCode => _('Coupon code', 'കൂപ്പൺ കോഡ്');
   String get apply => _('Apply', 'ഉപയോഗിക്കുക');
   String couponOff(int pct, String code) => _('$code: $pct% off', '$code: $pct% കിഴിവ്');
   String get removeCoupon => _('Remove', 'മാറ്റുക');
-  String get couponDone => _('Coupon accepted. Papers unlocked.', 'കൂപ്പൺ സ്വീകരിച്ചു. പേപ്പറുകൾ തുറന്നു.');
-  String get signInToUnlock => _('Sign in first, so the paper stays with your account on phone and web.', 'ആദ്യം സൈൻ ഇൻ ചെയ്യൂ, പേപ്പർ ഫോണിലും വെബിലും നിങ്ങളുടെ അക്കൗണ്ടിൽ ഉണ്ടാകും.');
-  String get buyOnAndroid => _('Checkout works in the Android app through Google Play. Papers you buy there open here too.', 'Google Play വഴി Android ആപ്പിലാണ് പണമടയ്ക്കേണ്ടത്. അവിടെ വാങ്ങുന്ന പേപ്പറുകൾ ഇവിടെയും തുറക്കും.');
-  String get cartTitle => _('Your cart', 'നിങ്ങളുടെ കാർട്ട്');
-  String get addToCart => _('Add to cart', 'കാർട്ടിൽ ചേർക്കുക');
-  String openCart(int n) => n == 0 ? _('Buy papers', 'പേപ്പറുകൾ വാങ്ങുക') : _('Cart ($n)', 'കാർട്ട് ($n)');
-  String get cartEmpty => _('Tick the papers you want to unlock.', 'തുറക്കേണ്ട പേപ്പറുകൾ തിരഞ്ഞെടുക്കൂ.');
-  String get total => _('Total', 'ആകെ');
-  String checkoutFor(String total) => _('Checkout · $total', 'പണമടയ്ക്കുക · $total');
-  String get checkoutNote => _('Each paper is paid through Google Play and opens as soon as its payment is confirmed.', 'ഓരോ പേപ്പറും Google Play വഴി പണമടച്ചാൽ ഉടൻ തുറക്കും.');
+  String get couponDone => _('Coupon accepted. Your plan is open.', 'കൂപ്പൺ സ്വീകരിച്ചു. നിങ്ങളുടെ പ്ലാൻ തുറന്നു.');
+  String get signInToUnlock => _('Sign in first, so your plan stays with your account on phone and web.', 'ആദ്യം സൈൻ ഇൻ ചെയ്യൂ, പ്ലാൻ ഫോണിലും വെബിലും നിങ്ങളുടെ അക്കൗണ്ടിൽ ഉണ്ടാകും.');
+  String get buyOnAndroid => _('Buying works in the Android app through Google Play. A plan you buy there opens here too.', 'Google Play വഴി Android ആപ്പിലാണ് വാങ്ങേണ്ടത്. അവിടെ വാങ്ങുന്ന പ്ലാൻ ഇവിടെയും തുറക്കും.');
+  String get checkoutNote => _('Paid through Google Play. Your plan opens as soon as the payment is confirmed.', 'Google Play വഴി പണമടയ്ക്കാം. പണമടവ് ഉറപ്പായാൽ ഉടൻ പ്ലാൻ തുറക്കും.');
+
+  // Practice (offered after today's quota)
+  String get dayQuizTitle => _('Day quiz', 'ഇന്നത്തെ ക്വിസ്');
+  String dayQuizBody(int n) => _('$n quick questions on what you studied today.', 'ഇന്ന് പഠിച്ചതിൽ നിന്ന് $n ചോദ്യങ്ങൾ.');
+  String get startQuiz => _('Start quiz', 'ക്വിസ് തുടങ്ങാം');
+  String modelTestTitle(String paper) => _('Model test · $paper', 'മോഡൽ ടെസ്റ്റ് · $paper');
+  String modelTestBody(int n, int min) => _('$n objective questions in $min minutes, like the exam. Answers at the end.', '$min മിനിറ്റിൽ $n ചോദ്യങ്ങൾ, പരീക്ഷ പോലെ. ഉത്തരങ്ങൾ അവസാനം.');
+  String get startTest => _('Start test', 'ടെസ്റ്റ് തുടങ്ങാം');
+  String lastTest(int score, int total) => _('Last model test: $score/$total', 'കഴിഞ്ഞ മോഡൽ ടെസ്റ്റ്: $score/$total');
+  String mistakesTitle(int n) => _('$n mistakes to fix', 'ശരിയാക്കാൻ $n തെറ്റുകൾ');
+  String get mistakesBody => _('Cards you got wrong come back here until you rate them Understood.', 'തെറ്റിയ കാർഡുകൾ "മനസ്സിലായി" എന്ന് രേഖപ്പെടുത്തുന്നതുവരെ ഇവിടെ വരും.');
+  String get fixMistakes => _('Fix mistakes', 'തെറ്റുകൾ ശരിയാക്കാം');
+  String pastPaperTitle(int year, String paper) => _('Past paper · $year $paper', 'മുൻ ചോദ്യപേപ്പർ · $year $paper');
+  String pastPaperBody(int from, int to, int total) => _('Questions $from–$to of $total, with answers.', '$total-ൽ $from–$to ചോദ്യങ്ങൾ, ഉത്തരങ്ങളോടെ.');
+  String get startPastPaper => _('Start', 'തുടങ്ങാം');
+  String questionOf(int i, int n) => _('Question $i of $n', 'ചോദ്യം $i / $n');
+  String get submit => _('Submit test', 'ടെസ്റ്റ് സമർപ്പിക്കാം');
+  String get nextQuestion => _('Next', 'അടുത്തത്');
+  String get correct => _('Correct', 'ശരി');
+  String get wrong => _('Not this one', 'ഇതല്ല');
+  String scoreLine(int s, int n) => _('You scored $s out of $n', '$n-ൽ $s മാർക്ക്');
+  String get wrongGoToMistakes => _('Wrong answers are on your mistakes list.', 'തെറ്റിയവ തെറ്റുകളുടെ ലിസ്റ്റിൽ ചേർത്തു.');
+  String get reviewAnswers => _('Your answers', 'നിങ്ങളുടെ ഉത്തരങ്ങൾ');
+  String get done => _('Done', 'കഴിഞ്ഞു');
+  String timeLeft(String t) => _('$t left', '$t ബാക്കി');
+  String get timeUp => _('Time is up. Your answers are submitted.', 'സമയം കഴിഞ്ഞു. ഉത്തരങ്ങൾ സമർപ്പിച്ചു.');
+  String get leaveTest => _('Leave the test? Answers so far are marked.', 'ടെസ്റ്റ് നിർത്തണോ? ഇതുവരെയുള്ള ഉത്തരങ്ങൾ മാർക്ക് ചെയ്യും.');
+  String get leave => _('Leave', 'നിർത്താം');
+  String get stay => _('Keep going', 'തുടരാം');
+  String askedIn(String src) => _('Asked in: $src', 'ചോദിച്ചത്: $src');
+  String get gotItRight => _('I got it', 'എനിക്ക് ശരിയായി');
+  String get missedIt => _('I missed it', 'എനിക്ക് തെറ്റി');
+
+  // AI doubt help
+  String get askDoubt => _('Ask a doubt', 'സംശയം ചോദിക്കാം');
+  String get doubtHint => _('What is not clear about this card?', 'ഈ കാർഡിൽ എന്താണ് മനസ്സിലാകാത്തത്?');
+  String get ask => _('Ask', 'ചോദിക്കാം');
+  String get aiNote => _('Answered by AI from this card. Check your guide book if in doubt.', 'ഈ കാർഡ് അടിസ്ഥാനമാക്കി AI നൽകിയ ഉത്തരം. സംശയമുണ്ടെങ്കിൽ ഗൈഡ് ബുക്ക് നോക്കുക.');
+  String get report => _('Report', 'റിപ്പോർട്ട്');
+  String get reported => _('Thanks. We will check this answer.', 'നന്ദി. ഈ ഉത്തരം ഞങ്ങൾ പരിശോധിക്കും.');
+  String get aiOffline => _('AI help needs the internet. Try again when you are online.', 'AI സഹായത്തിന് ഇന്റർനെറ്റ് വേണം. ഓൺലൈനായ ശേഷം വീണ്ടും ശ്രമിക്കൂ.');
+
+  // Locked on lower plans
+  String get stepsLocked => _('Premium shows every step of this numerical with the reason for each.', 'ഈ ന്യൂമറിക്കലിന്റെ ഓരോ ഘട്ടവും കാരണം സഹിതം പ്രീമിയത്തിൽ കാണാം.');
+  String get reportLocked => _('Your weekly progress report is ready in Premium.', 'നിങ്ങളുടെ ആഴ്ചതോറുമുള്ള പുരോഗതി റിപ്പോർട്ട് പ്രീമിയത്തിൽ തയ്യാർ.');
+  String upsellTitle(PlanTier p) => _('More with ${planName(p)}', '${planName(p)}-ൽ കൂടുതൽ');
   String get working => _('Working…', 'ശ്രമിക്കുന്നു…');
 }
 

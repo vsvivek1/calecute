@@ -13,8 +13,8 @@ HOW IT WORKS
 • After each card, tap Didn't get it, Tough, Understood or So simple. Spaced repetition brings the card back just before you would forget it.
 • Tough cards come back sooner; easy ones move far away, so your time goes where it is needed.
 • At noon, one key fact arrives as a short flash.
-• The last weeks switch to revision, and the last two days to cram mode.
-• A weekly report shows what became easy and what is still tough.
+• The last weeks switch to revision (Standard), and the last two days to cram mode (Premium).
+• A weekly report shows what became easy and what is still tough (Premium).
 
 ALL FOUR BEE PAPERS
 • Paper 1: General aspects of energy management and energy audit
@@ -24,12 +24,17 @@ ALL FOUR BEE PAPERS
 
 WHAT IS INSIDE
 • Over 2,000 cards written from the BEE guide books, in chapter order, each naming the page it came from.
-• Energy audit and energy efficiency numericals solved one step at a time, with the reason for every step: boiler efficiency, pump and fan laws, motor loading, power factor, heat balance and more.
+• Energy audit and energy efficiency numericals: boiler efficiency, pump and fan laws, motor loading, power factor, heat balance and more. Premium solves each one step by step, with the reason for every step.
+• Practice after today's cards: a 5-question day quiz, full 50-question model tests for each paper, your mistakes list and past BEE papers with answers.
 • Read-aloud on every card, English and Malayalam app language, works offline.
 • Sign in with Google to use the same progress on your phone and on the web at energy.recallio.calecutech.com.
 
 PRICING
-The first 20 cards of every paper are free. Unlock a paper for ₹1,000 (one-time, no subscription) to study all of it until your exam. Coupon codes are also accepted.
+The first 20 cards of every paper are free. Then pick one plan for all four papers, paid once (no subscription) and valid until your exam:
+• Basic ₹199: every daily study card and the day quizzes
+• Standard ₹449: Basic plus full model tests, revision weeks and your mistakes list
+• Premium ₹499 (best value): Standard plus AI doubt help, 2-day cram mode, step-by-step numerical solutions, past papers with answers and the weekly report
+Upgrade any time and pay only the difference. Coupon codes are also accepted.
 
 Recallio is an independent study app by Calecute Technologies. It is not affiliated with or endorsed by the Bureau of Energy Efficiency (BEE) or the Ministry of Power. Check the official BEE notification for exam dates and rules.
 

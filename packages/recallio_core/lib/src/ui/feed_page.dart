@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../access/plans.dart';
 import '../data/auth.dart';
 import '../engine/planner.dart';
 import '../engine/report.dart';
@@ -9,6 +10,8 @@ import '../model/learner.dart';
 import '../study/study_controller.dart';
 import 'profile_sheet.dart';
 import 'strings.dart';
+import 'doubt_sheet.dart';
+import 'practice_pages.dart';
 import 'study_card_view.dart';
 import 'unlock.dart';
 
@@ -134,6 +137,13 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                                     initialElapsed: sitting.elapsed,
                                     onScreen: c.saveScreen,
                                     onRate: c.rate,
+                                    stepByStep: c.has(PlanFeature.stepByStep),
+                                    onLockedSteps: () => showPlansSheet(context, c, widget.auth),
+                                    onAsk: c.config.pricing?.aiFunction == null
+                                        ? null
+                                        : () => c.has(PlanFeature.aiHelp)
+                                            ? showDoubtSheet(context, c, card)
+                                            : showPlansSheet(context, c, widget.auth),
                                   )
                                 : _HomeView(key: ValueKey(c.home), controller: c, auth: widget.auth),
                           ),
@@ -195,9 +205,16 @@ class _HomeView extends StatelessWidget {
     final body = theme.textTheme.bodyLarge!.copyWith(fontSize: 17, height: 1.45);
 
     // A paper whose free cards are nearly used up gets one unlock card.
-    final runningOut = [for (final s in c.lockedSections) if (c.freeLeft(s) <= 5) s];
+    final runningOut = [
+      if (c.onFreeCards)
+        for (final s in c.settings.sections)
+          if (c.freeLeft(s) <= 5) s,
+    ];
     final banners = <Widget>[
-      if (c.reportDue) _ReportCard(controller: c),
+      if (c.reportDue)
+        c.has(PlanFeature.reports)
+            ? _ReportCard(controller: c)
+            : LockedFeatureCard(controller: c, text: t.reportLocked, auth: auth),
       if (runningOut.isNotEmpty) UnlockCard(controller: c, section: runningOut.first, auth: auth),
       if (plan.mode == DayMode.revision) _Banner(icon: Icons.replay, text: t.revisionMode),
       if (plan.mode == DayMode.cram) _Banner(icon: Icons.bolt, text: t.cramMode),
@@ -205,6 +222,9 @@ class _HomeView extends StatelessWidget {
       if (plan.behindPlan && !plan.complete) _Banner(icon: Icons.schedule, text: t.behindPlan),
     ];
 
+    // Practice cards (quiz, tests, past papers, mistakes) sit below the day's
+    // card, only once today's quota is complete.
+    final after = <Widget>[];
     Widget main;
     switch (c.home) {
       case HomeKind.empty:
@@ -240,6 +260,7 @@ class _HomeView extends StatelessWidget {
           ] else if (at != null)
             Text(t.wantMore(formatStudyTime(at.hour * 60 + at.minute)), style: body),
         ]);
+        after.addAll(practiceCards(context, c, auth));
       case HomeKind.ready:
       case HomeKind.sittingDone:
         final n = plan.left.clamp(0, 10);
@@ -274,6 +295,7 @@ class _HomeView extends StatelessWidget {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: Padding(padding: const EdgeInsets.all(20), child: main),
         ),
+        for (final b in after) Padding(padding: const EdgeInsets.only(top: 12), child: b),
       ]),
     );
   }
