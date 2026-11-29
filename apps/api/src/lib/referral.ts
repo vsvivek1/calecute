@@ -5,9 +5,10 @@
  *
  * The business rules, fixed by the owner:
  *
- *   USER tier    every app user. On a PAID product, 1% of each payment a
- *                friend makes (the product's userRateBps, default 100). On a
- *                FREE product, one diamond per friend who joins — never money.
+ *   USER tier    every app user. 10% of each payment an invited friend makes,
+ *                for life (the product's userRateBps, default 1000; vivek,
+ *                2026-11-29). A friend joining a FREE product also earns one
+ *                diamond. Paid out monthly: see USER_PAYOUT_* below.
  *   SELLER tier  a vetted commission agent. 10% to 30% of the fee, set per
  *                product (sellerRateBps, 1000..3000, default 1000).
  */
@@ -21,7 +22,29 @@ export const USER_CODE_LENGTH = 6;
 /** Crockford base32, upper case: no I, L, O or U. Typed off a screen or a poster. */
 export const USER_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-export const DEFAULT_USER_RATE_BPS = 100;
+export const DEFAULT_USER_RATE_BPS = 1000;
+
+/**
+ * USER-tier payouts (vivek, 2026-11-29). On the 1st of each month a batch
+ * gathers a member's commission once it is past the refund hold, their PAN is
+ * verified and a UPI id is on file, and only if it adds up to the minimum.
+ * Anything below the minimum stays ACCRUED and carries to the next month.
+ * Money goes out by the 5th.
+ */
+export const USER_PAYOUT_MIN_PAISE = 50_000;
+export const USER_PAYOUT_HOLD_DAYS = 15;
+export const PAYOUT_DAY_OF_MONTH = 5;
+
+/** "2026-11" for any date in November 2026 (UTC). */
+export function periodOf(date: Date): string {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** The month before `date`'s month: the batch the cron opens on the 1st. */
+export function previousPeriod(date: Date): string {
+  return periodOf(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1)));
+}
+
 export const DEFAULT_SELLER_RATE_BPS = 1000;
 export const MIN_SELLER_RATE_BPS = 1000;
 export const MAX_SELLER_RATE_BPS = 3000;

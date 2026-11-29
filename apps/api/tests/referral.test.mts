@@ -18,17 +18,17 @@ import {
 import { commissionFor } from "../src/lib/money.ts";
 import { hashApiKey, kindOfApiKey, mintApiKey } from "../src/lib/apikeys.ts";
 
-const paid = { feePaise: 49900, sellerRateBps: 2000, userRateBps: 100 };
-const free = { feePaise: null, sellerRateBps: 1000, userRateBps: 100 };
+const paid = { feePaise: 49900, sellerRateBps: 2000, userRateBps: 1000 };
+const free = { feePaise: null, sellerRateBps: 1000, userRateBps: 1000 };
 
 test("USER tier earns the product's user rate on a paid product", () => {
-  assert.equal(rateBpsFor("USER", paid), 100);
+  assert.equal(rateBpsFor("USER", paid), 1000);
   assert.equal(rateBpsFor("USER", { ...paid, userRateBps: 250 }), 250);
 });
 
-test("USER tier falls back to 1% when there is no product", () => {
-  assert.equal(rateBpsFor("USER", null), 100);
-  assert.equal(rateBpsFor("USER", { ...paid, userRateBps: null }), 100);
+test("USER tier falls back to 10% when there is no product", () => {
+  assert.equal(rateBpsFor("USER", null), 1000);
+  assert.equal(rateBpsFor("USER", { ...paid, userRateBps: null }), 1000);
 });
 
 test("SELLER tier earns the product's seller rate", () => {
@@ -51,11 +51,11 @@ test("a diamond is awarded only to a USER-tier referrer on a free product", () =
 });
 
 test("the ledger arithmetic honours the chosen rate and TDS", () => {
-  // Rs 499 net, 1% = Rs 4.99, TDS 2% = 9 paise (floored), net Rs 4.90.
+  // Rs 499 net, 10% = Rs 49.90, TDS 2% = Rs 0.99 (floored), net Rs 48.91.
   const user = commissionFor(49900, { rateBps: rateBpsFor("USER", paid) });
   assert.deepEqual(
     [user.grossCommissionPaise, user.tdsPaise, user.netCommissionPaise],
-    [499, 9, 490],
+    [4990, 99, 4891],
   );
   // Same payment to a seller at 20%: Rs 99.80, TDS Rs 1.99, net Rs 97.81.
   const seller = commissionFor(49900, { rateBps: rateBpsFor("SELLER", paid) });
@@ -64,7 +64,7 @@ test("the ledger arithmetic honours the chosen rate and TDS", () => {
     [9980, 199, 9781],
   );
   // The database CHECK: gross = base * rate / 10000, integer division.
-  assert.equal(user.grossCommissionPaise, Math.floor((49900 * 100) / 10000));
+  assert.equal(user.grossCommissionPaise, Math.floor((49900 * 1000) / 10000));
 });
 
 test("invite codes are RF- plus six unambiguous characters", () => {
@@ -112,4 +112,11 @@ test("API keys are prefixed by kind and stored only as a hash", () => {
   assert.equal(client.hash, hashApiKey(client.plaintext));
   assert.equal(client.hash.length, 64);
   assert.notEqual(client.plaintext, server.plaintext);
+});
+
+test("payout periods: the cron on the 1st opens the month just ended", async () => {
+  const { periodOf, previousPeriod } = await import("../src/lib/referral.ts");
+  assert.equal(periodOf(new Date("2026-11-29T00:00:00Z")), "2026-11");
+  assert.equal(previousPeriod(new Date("2026-12-01T03:00:00Z")), "2026-11");
+  assert.equal(previousPeriod(new Date("2027-01-01T03:00:00Z")), "2026-12");
 });

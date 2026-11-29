@@ -541,7 +541,7 @@ export const products = pgTable("products", {
   /** What a SELLER earns on this product, 1000..3000 (10% to 30%). */
   sellerRateBps: smallint("seller_rate_bps").notNull().default(1000),
   /** What a USER-tier referrer earns on a paid product, 0..1000. Default 1%. */
-  userRateBps: smallint("user_rate_bps").notNull().default(100),
+  userRateBps: smallint("user_rate_bps").notNull().default(1000),
   /** Where /r/<code>?app=<slug> sends a visitor on the web. */
   webUrl: text("web_url"),
   /** Play Store listing; Android visitors are sent here with an install referrer. */
@@ -816,7 +816,7 @@ export const commissions = pgTable(
     ),
     /**
      * Base = payment.netPaise. Rate in basis points: the product's
-     * sellerRateBps (1000..3000) for a seller, userRateBps (default 100) for a
+     * sellerRateBps (1000..3000) for a seller, userRateBps (default 1000) for a
      * USER-tier referrer.
      */
     basePaise: bigint("base_paise", { mode: "number" }).notNull(),
