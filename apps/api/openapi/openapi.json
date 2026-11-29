@@ -1854,6 +1854,10 @@
           "stats": {
             "$ref": "#/components/schemas/MemberStats"
           },
+          "rateBps": {
+            "type": "integer",
+            "description": "What this member earns on a friend's payment, in basis points: their own rate if one was set, else the product's."
+          },
           "product": {
             "type": "object",
             "required": [
@@ -9110,6 +9114,142 @@
           },
           "409": {
             "description": "PAN_ALREADY_USED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded. See RateLimit-* and Retry-After headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error. The requestId identifies it in the logs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/{externalRef}/rate": {
+      "put": {
+        "tags": [
+          "referral"
+        ],
+        "summary": "Give a chosen partner their own reward rate",
+        "description": "Everyone earns the product's `userRateBps` (10%). A partner can be given\ntheir own rate, 0 to 5000 bps (50%), e.g. 2000 = 20%; `null` returns them\nto the default. Applies to payments recorded from now on.\n\n**Requires role:** API key (server only)",
+        "parameters": [
+          {
+            "name": "externalRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "Your own user id, as sent to POST /members."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "rateBps"
+                ],
+                "properties": {
+                  "rateBps": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 5000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per window."
+              },
+              "RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in this window."
+              },
+              "RateLimit-Reset": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, or a geography id was not recognised.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired access token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated but not permitted, or outside district scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No member with that reference.",
             "content": {
               "application/json": {
                 "schema": {

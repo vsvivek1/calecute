@@ -174,6 +174,13 @@ checks it), the UPI id and a `payout` block: `ready`, `reasons`
 `payoutDayOfMonth` (5), `pendingPaise`, `paidPaise`. A PAN registered to another
 account is `409 PAN_ALREADY_USED`. Either field may be sent alone.
 
+### 4b. A higher rate for a chosen partner → `PUT /members/{externalRef}/rate` (server key only)
+
+`{"rateBps": 2000}` gives that member 20% instead of the product rate, on every
+payment their friends make from now on; `{"rateBps": null}` returns them to the
+default. 0 to 5000 (50%). The member responses carry `rateBps`, the rate that
+member actually earns.
+
 ### 5. On refund → `POST /payments/{externalRef}/refund` (server key only)
 
 Cancels the commission on that payment unless it was already paid out. Safe

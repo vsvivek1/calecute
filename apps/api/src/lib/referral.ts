@@ -23,6 +23,8 @@ export const USER_CODE_LENGTH = 6;
 export const USER_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 export const DEFAULT_USER_RATE_BPS = 1000;
+/** Ceiling for a chosen partner's own rate (50%). Matches agents_custom_rate_check. */
+export const MAX_CUSTOM_RATE_BPS = 5000;
 
 /**
  * USER-tier payouts (vivek, 2026-11-29). On the 1st of each month a batch
@@ -86,8 +88,14 @@ export function isFreeProduct(product: ProductRates | null | undefined): boolean
  * a defensible rate rather than failing. Seller rates are clamped to the
  * published band so a bad row can never pay outside 10%..30%.
  */
-export function rateBpsFor(tier: AgentTier, product: ProductRates | null | undefined): number {
+export function rateBpsFor(
+  tier: AgentTier,
+  product: ProductRates | null | undefined,
+  customRateBps?: number | null,
+): number {
   if (tier === "USER") {
+    // A partner the owner chose gets their own rate (drizzle/0011).
+    if (customRateBps != null) return Math.min(MAX_CUSTOM_RATE_BPS, Math.max(0, Math.floor(customRateBps)));
     const rate = product?.userRateBps;
     return rate == null ? DEFAULT_USER_RATE_BPS : Math.max(0, Math.floor(rate));
   }

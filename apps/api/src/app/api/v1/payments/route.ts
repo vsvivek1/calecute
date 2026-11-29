@@ -170,7 +170,13 @@ export const POST = handler(
             };
           }
 
-          const rateBps = rateBpsFor(agent.tier, product);
+          const custom =
+            agent.tier === "USER"
+              ? ((await ctx.tx.execute(
+                  sql`SELECT app.agent_custom_rate(${agent.id}) AS rate`,
+                )) as unknown as { rate: number | null }[])[0]?.rate ?? null
+              : null;
+          const rateBps = rateBpsFor(agent.tier, product, custom == null ? null : Number(custom));
           const breakdown = commissionFor(netPaise, { rateBps });
 
           const [commission] = await ctx.tx
