@@ -1839,7 +1839,7 @@ export function buildSpec(serverUrl: string): Json {
           tag: "admin-actions",
           summary: "Open a payout batch for a month",
           description:
-            "Gathers every releasable commission for the period. A commission is only pulled in when the agent's PAN is verified and their mobile confirmed, which is what the published terms say.",
+            "Gathers every releasable commission for the period. Sellers: PAN verified and mobile confirmed, as the published terms say. App members (USER tier): PAN verified, a UPI id or bank account on file, older than the 15-day refund hold, and at least ₹500 in total; below that it carries to a later month. The monthly cron opens the same batch on the 1st.",
           roles: "SUPER_ADMIN",
           parameters: [IDEMPOTENCY_HEADER],
           requestBody: body({
@@ -2037,7 +2037,7 @@ export function buildSpec(serverUrl: string): Json {
             "Commission is a percentage of the amount net of GST and gateway charges,",
             "less 2% TDS under Section 194H. The percentage depends on who holds the",
             "attribution: a SELLER earns the product's `sellerRateBps` (10% to 30%),",
-            "a USER-tier member earns the product's `userRateBps` (default 1%). It",
+            "a USER-tier member earns the product's `userRateBps` (default 10%). It",
             "accrues only for an APPROVED referrer; an unattributed payment is recorded",
             "with `commissionAccrued: false` rather than rejected.",
             "",
@@ -2091,6 +2091,72 @@ export function buildSpec(serverUrl: string): Json {
             "200": ok200(ref("Member")),
             "404": errorResponse("No member with that reference."),
           },
+        }),
+      },
+
+      "/members/{externalRef}/payout-profile": {
+        get: operation({
+          tag: "referral",
+          summary: "A member's payout details, masked, and whether a payout can be made",
+          description: [
+            "PAN status and mask, UPI id, and the payout rules: minimum, refund hold",
+            "and the day of the month money goes out. Never returns a PAN.",
+          ].join("\n"),
+          roles: "API key (server only)",
+          parameters: [
+            { name: "externalRef", in: "path", required: true, schema: { type: "string", maxLength: 120 }, description: "Your own user id, as sent to POST /members." },
+          ],
+          responses: {
+            "200": ok200({ type: "object" }),
+            "404": errorResponse("No member with that reference."),
+          },
+        }),
+        put: operation({
+          tag: "referral",
+          summary: "Save a member's PAN and/or UPI id for payouts",
+          description: [
+            "Collected only when the member chooses to, from inside your app. The PAN",
+            "is encrypted, fingerprinted for duplicates and never returned; a new or",
+            "changed PAN waits for verification by Calecute. One account per PAN:",
+            "a PAN registered elsewhere returns 409 PAN_ALREADY_USED.",
+          ].join("\n"),
+          roles: "API key (server only)",
+          parameters: [
+            { name: "externalRef", in: "path", required: true, schema: { type: "string", maxLength: 120 }, description: "Your own user id, as sent to POST /members." },
+          ],
+          requestBody: body({
+            type: "object",
+            properties: {
+              pan: { type: "string", pattern: "^[A-Za-z]{5}[0-9]{4}[A-Za-z]$" },
+              upiId: { type: "string", examples: ["name@okaxis"] },
+            },
+          }),
+          responses: {
+            "200": ok200({ type: "object" }),
+            "404": errorResponse("No member with that reference."),
+            "409": errorResponse("PAN_ALREADY_USED."),
+          },
+        }),
+      },
+      "/payments/{externalRef}/refund": {
+        post: operation({
+          tag: "attribution",
+          summary: "A payment was refunded: cancel its unpaid commission",
+          description: "Cancels the referrer's commission on this payment unless it has already been paid out. Scoped to the key's own product. Safe to repeat.",
+          roles: "API key (server only)",
+          parameters: [
+            { name: "externalRef", in: "path", required: true, schema: { type: "string", maxLength: 120 }, description: "The payment's externalRef, as sent to POST /payments." },
+          ],
+          responses: { "200": ok200({ type: "object" }) },
+        }),
+      },
+      "/cron/payout-batch": {
+        get: operation({
+          tag: "admin-actions",
+          summary: "Monthly payout run (Vercel Cron)",
+          description: "Opens the payout batch for the month just ended, with the same rules as POST /admin/payout-batches. Called on the 1st of each month with `Authorization: Bearer $CRON_SECRET`. Moves no money.",
+          security: false,
+          responses: { "200": ok200({ type: "object" }) },
         }),
       },
 
