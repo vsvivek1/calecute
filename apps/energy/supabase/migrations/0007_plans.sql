@@ -204,3 +204,21 @@ revoke all on function public.em_ai_report(uuid, bigint) from public, anon, auth
 grant execute on function public.em_ai_begin(uuid, text, text, integer) to service_role;
 grant execute on function public.em_ai_finish(bigint, text) to service_role;
 grant execute on function public.em_ai_report(uuid, bigint) to service_role;
+
+-- Deleting your data now also deletes your AI doubts. Purchases and plan
+-- grants stay, so nothing paid for is lost.
+create or replace function public.em_delete_my_data() returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then raise exception 'Sign in first' using errcode = '28000'; end if;
+  delete from energy_manager.study_log where user_id = uid;
+  delete from energy_manager.fsrs_state where user_id = uid;
+  delete from energy_manager.learners where user_id = uid;
+  delete from energy_manager.review_log where user_id = uid;
+  delete from energy_manager.card_state where user_id = uid;
+  delete from energy_manager.enrolments where user_id = uid;
+  delete from energy_manager.profiles where user_id = uid;
+  delete from energy_manager.ai_requests where user_id = uid;
+end $$;
