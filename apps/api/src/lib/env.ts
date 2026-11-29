@@ -34,6 +34,12 @@ const schema = z.object({
   /** Comma-separated origins allowed to call the API from a browser. */
   CORS_ALLOWED_ORIGINS: z.string().default("http://localhost:3000"),
 
+  /**
+   * Vercel sends it as a Bearer token on cron calls. Unset means the monthly
+   * payout cron refuses every call (it never runs open).
+   */
+  CRON_SECRET: z.string().min(16).optional(),
+
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
