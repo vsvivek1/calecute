@@ -12,11 +12,12 @@ Checked on pub.dev on 2026-10-22.
 | Alerts | `flutter_local_notifications` 22 + `timezone` + `flutter_timezone` | Daily study-time alerts on Android. |
 | Audio | `flutter_tts` | Read-aloud button on every card. |
 | Links | `url_launcher` | Privacy, terms, delete-account pages. |
+| Payments | `in_app_purchase` (Google Play Billing), one-time products | Three plans and upgrades; every purchase is checked by the `em-play-verify` Edge Function. See `PRICING.md`. |
+| AI doubt help | `em-ai-help` Edge Function, `npm:@anthropic-ai/sdk`, model `claude-opus-5-5` (low effort, server-side refusal fallback) | Premium only, 30 doubts a day. The key is a Supabase secret, never in the app. |
 
 ## Not built yet
 
 - Home-screen quota widget (`home_widget`) — needs an Android widget layout; next step after the first device test. Not a dependency yet.
-- AI help (Edge Function proxy) — needs the Anthropic key set as a Supabase secret.
 - Weekly report email — the report card shows in the feed; email needs a mail provider.
 - Quick checks (focus and level).
 - Honesty checks use the recall view with a "Quick check" label; multiple-choice checks need distractors in the content.
