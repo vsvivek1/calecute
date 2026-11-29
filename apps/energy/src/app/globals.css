@@ -137,3 +137,8 @@ h3 { margin: 0 0 4px; font-size: 16px; }
 .invite .code { font-size: 26px; font-weight: 800; letter-spacing: 1px; margin: 0; }
 .copy code { word-break: break-all; font-size: 13px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 16px; }
+
+/* Invite page: PAN / UPI form for monthly payouts. */
+.payout-form { display: grid; gap: 10px; margin: 12px 0; max-width: 360px; }
+.payout-form label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+.payout-form input { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
