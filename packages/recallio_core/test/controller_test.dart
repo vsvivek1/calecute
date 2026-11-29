@@ -126,15 +126,14 @@ void main() {
     expect(c.bonusOpenNow, isTrue);
   });
 
-  test('a locked paper offers only its free cards until it is unlocked', () async {
+  test('before a plan only the free cards are offered; Basic opens every card', () async {
     final store = await LocalStore.open('test');
-    final access = PaperAccess(
+    final access = PlanAccess(
       pricing: const CoursePricing(
         freeCardsPerSection: 5,
-        productIds: {1: 'paper_1', 2: 'paper_2'},
-        priceLabel: 'Rs 1,000',
-        myPapersRpc: 'a',
-        redeemRpc: 'b',
+        prices: {PlanTier.basic: 199, PlanTier.standard: 449, PlanTier.premium: 499},
+        myPlanRpc: 'a',
+        applyCouponRpc: 'b',
         verifyFunction: 'c',
       ),
       client: null,
@@ -166,7 +165,7 @@ void main() {
     );
     await c.start();
     await c.finishOnboarding(LearnerSettings(sections: [1]));
-    expect(c.lockedSections, [1]);
+    expect(c.onFreeCards, isTrue);
     expect(c.freeLeft(1), 5);
 
     // Study everything on offer: never more than the 5 free cards.
@@ -187,9 +186,12 @@ void main() {
     expect(seen.every((id) => ['p1-0', 'p1-1', 'p1-2', 'p1-3', 'p1-4'].contains(id)), isTrue);
     expect(c.freeLeft(1), 0);
 
-    await access.setOwnedForTest({1});
-    expect(c.lockedSections, isEmpty);
+    await access.setTierForTest(PlanTier.basic);
+    expect(c.onFreeCards, isFalse);
     expect(c.freeLeft(1), greaterThan(40));
+    expect(c.has(PlanFeature.dayQuiz), isTrue);
+    expect(c.has(PlanFeature.modelTests), isFalse);
+    expect(c.has(PlanFeature.stepByStep), isFalse);
   });
 
   test('every learner starts on a 100-day plan and can stretch it', () async {
@@ -216,5 +218,79 @@ void main() {
 
     await c.reschedule(0);
     expect(c.finishBy, isNull);
+  });
+
+  test('plans gate revision, cram, the day quiz and the mistakes list', () async {
+    final store = await LocalStore.open('test');
+    final access = PlanAccess(
+      pricing: const CoursePricing(
+        freeCardsPerSection: 5,
+        prices: {PlanTier.basic: 199, PlanTier.standard: 449, PlanTier.premium: 499},
+        myPlanRpc: 'a',
+        applyCouponRpc: 'b',
+        verifyFunction: 'c',
+      ),
+      client: null,
+      storageKey: 'test',
+    );
+    await access.start();
+    await access.setTierForTest(PlanTier.basic);
+    final base = _config(DateTime(2026, 11, 3));
+    final config = CourseConfig(
+      id: base.id,
+      appName: base.appName,
+      tagline: base.tagline,
+      sections: base.sections,
+      exam: base.exam,
+      syncRpc: base.syncRpc,
+      deleteRpc: base.deleteRpc,
+      androidRedirect: base.androidRedirect,
+      privacyUrl: base.privacyUrl,
+      termsUrl: base.termsUrl,
+      deleteAccountUrl: base.deleteAccountUrl,
+      inviteUrl: base.inviteUrl,
+      pricing: access.pricing,
+    );
+    final c = StudyController(config: config, library: CourseLibrary(_cards()), store: store, access: access, clock: () => now);
+    await c.start();
+    await c.finishOnboarding(LearnerSettings(sections: [1]));
+
+    // Two days before the exam: cram only on Premium, revision on Standard.
+    expect(c.plan.mode, DayMode.normal);
+    await access.setTierForTest(PlanTier.standard);
+    expect(c.plan.mode, DayMode.revision);
+    await access.setTierForTest(PlanTier.premium);
+    expect(c.plan.mode, DayMode.cram);
+
+    // Back to Basic with a later exam: study, then the day quiz opens.
+    await access.setTierForTest(PlanTier.basic);
+    await c.updateSettings((x) => x.examDate = DateTime(2027, 3, 1));
+    await c.reschedule(5);
+    expect(c.plan.mode, DayMode.normal);
+    var first = true;
+    for (var k = 0; k < 6 && c.home != HomeKind.quotaComplete; k++) {
+      await c.startSitting();
+      while (c.sitting != null) {
+        await c.rate(first ? StudyRating.didntGet : StudyRating.understood, 10);
+        first = false;
+      }
+    }
+    final quiz = c.dayQuiz;
+    expect(quiz, isNotNull);
+    expect(c.mistakes, isNotEmpty);
+    expect(c.has(PlanFeature.mistakes), isFalse);
+
+    // Every answer wrong: all join the mistakes list; the quiz is done today.
+    await c.finishQuiz(quiz!, List.filled(quiz.questions.length, -1));
+    expect(c.dayQuiz, isNull);
+    expect(c.mistakes.length, greaterThanOrEqualTo(quiz.questions.length));
+
+    // Standard can fix them; Understood takes a card off the list.
+    await access.setTierForTest(PlanTier.standard);
+    final before = c.mistakes.length;
+    await c.startMistakes();
+    expect(c.sitting!.fixMistakes, isTrue);
+    await c.rate(StudyRating.understood, 10);
+    expect(c.mistakes.length, before - 1);
   });
 }

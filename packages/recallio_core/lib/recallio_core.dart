@@ -1,7 +1,8 @@
 /// Recallio (Spaced Loop) engine shared by Calecute course apps.
 library;
 
-export 'src/access/paper_access.dart';
+export 'src/access/plan_access.dart';
+export 'src/access/plans.dart';
 export 'src/access/play_billing.dart';
 export 'src/alerts/alert_service.dart';
 export 'src/data/auth.dart';
@@ -11,6 +12,7 @@ export 'src/engine/bonus.dart';
 export 'src/engine/library.dart';
 export 'src/engine/min_time.dart';
 export 'src/engine/planner.dart';
+export 'src/engine/quiz.dart';
 export 'src/engine/report.dart';
 export 'src/engine/scheduler_service.dart';
 export 'src/engine/sitting_builder.dart';

@@ -21,7 +21,7 @@ Future<void> main() async {
 
   final store = await LocalStore.open(energyCourse.id);
   // Google Play Billing on Android; the web unlocks with coupons only.
-  final access = PaperAccess(
+  final access = PlanAccess(
     pricing: energyCourse.pricing!,
     client: client,
     storageKey: energyCourse.id,
@@ -36,7 +36,7 @@ Future<void> main() async {
     access: access,
   );
   final auth = AuthGateway(client, androidRedirect: energyCourse.androidRedirect);
-  // Signing in pulls progress and owned papers from the account.
+  // Signing in pulls progress and the plan from the account.
   client.auth.onAuthStateChange.listen((s) {
     if (s.event == AuthChangeEvent.signedIn) {
       controller.syncNow();

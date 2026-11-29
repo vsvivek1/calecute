@@ -3,13 +3,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
-import '../access/paper_access.dart';
+import '../access/plan_access.dart';
+import '../access/plans.dart';
 import '../alerts/alert_service.dart';
 import '../data/local_store.dart';
 import '../data/sync_service.dart';
 import '../engine/bonus.dart';
 import '../engine/library.dart';
 import '../engine/planner.dart';
+import '../engine/quiz.dart';
 import '../engine/report.dart';
 import '../engine/scheduler_service.dart';
 import '../engine/sitting_builder.dart';
@@ -75,7 +77,7 @@ class StudyController extends ChangeNotifier {
   final LocalStore store;
   final SyncService? sync;
   final AlertService? alerts;
-  final PaperAccess? access;
+  final PlanAccess? access;
   final SchedulerService scheduler;
   final DateTime Function() clock;
   late final Planner planner;
@@ -189,32 +191,31 @@ class StudyController extends ChangeNotifier {
       doneToday: d.done,
       planStart: store.planStart,
       finishBy: finishBy,
+      revision: has(PlanFeature.revision),
+      cram: has(PlanFeature.cram),
     );
   }
 
-  /// Owned papers in full; a locked paper's first free cards only (in
-  /// chapter order, no topic summaries).
+  /// The learner's plan; a course without pricing is fully open.
+  PlanTier get tier => access == null || config.pricing == null ? PlanTier.premium : access!.tier;
+  bool has(PlanFeature f) => f.openIn(tier);
+
+  /// Every card on a paid plan; before buying, each paper's first free
+  /// cards only (in chapter order, no topic summaries).
   List<CourseCard> _accessible(List<CourseCard> cards) {
-    final a = access;
     final pr = config.pricing;
-    if (a == null || pr == null) return cards;
+    if (pr == null || has(PlanFeature.allCards)) return cards;
     final used = <int, int>{};
     return [
       for (final c in cards)
-        if (a.owns(c.section) ||
-            (c.kind != CardKind.summary && (used[c.section] = (used[c.section] ?? 0) + 1) <= pr.freeCardsPerSection))
-          c,
+        if (c.kind != CardKind.summary && (used[c.section] = (used[c.section] ?? 0) + 1) <= pr.freeCardsPerSection) c,
     ];
   }
 
-  /// Enrolled papers this learner has not bought.
-  List<int> get lockedSections {
-    final a = access;
-    if (a == null || config.pricing == null) return const [];
-    return [for (final s in settings.sections) if (!a.owns(s)) s];
-  }
+  /// True while the learner studies only the free cards.
+  bool get onFreeCards => config.pricing != null && !has(PlanFeature.allCards);
 
-  /// Free cards of a locked paper not yet started.
+  /// Free cards of a paper not yet started (on the free cards only).
   int freeLeft(int section) => _enrolled
       .where((c) => c.section == section && (store.progress[c.id]?.reps ?? 0) == 0)
       .length;
@@ -300,6 +301,123 @@ class StudyController extends ChangeNotifier {
   Future<void> markReportSeen() async {
     store.lastReportShown = clock().toUtc();
     await store.saveMeta();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------- practice
+  //
+  // Day quiz, model tests, past papers and the mistakes list. Each is
+  // offered as a card on the home view once today's quota is complete, so
+  // they never break a sitting and never replace the daily plan.
+
+  final quizzes = const QuizBuilder();
+
+  PracticeState get practice => store.practice;
+  String get _todayKey => DayState.keyFor(clock().toLocal());
+  int get _seed => clock().toLocal().difference(DateTime(2026)).inDays;
+
+  List<CourseCard> get _studied => [
+        for (final c in _enrolled)
+          if ((store.progress[c.id]?.reps ?? 0) > 0) c,
+      ];
+
+  /// Mistakes still on the list, among the cards this learner can study.
+  List<String> get mistakes {
+    final ids = {for (final c in _enrolled) c.id};
+    return [for (final id in practice.mistakes) if (ids.contains(id)) id];
+  }
+
+  /// A day quiz on today's cards, once a day.
+  Quiz? get dayQuiz {
+    if (!has(PlanFeature.dayQuiz) || practice.dayQuizOn == _todayKey) return null;
+    final byId = {for (final c in _enrolled) c.id: c};
+    final todays = [for (final id in today.ratedIds) ?byId[id]];
+    return quizzes.dayQuiz(studiedToday: todays, pool: _enrolled, seed: _seed);
+  }
+
+  /// Days between model tests.
+  static const modelTestEvery = 7;
+
+  /// The paper due for a model test: at most one a week, the paper tested
+  /// least often first, once the learner has studied a fair part of it.
+  int? get modelTestPaper {
+    if (!has(PlanFeature.modelTests)) return null;
+    final tests = practice.tests;
+    if (tests.isNotEmpty && clock().difference(tests.last.at.toLocal()).inDays < modelTestEvery) return null;
+    final seen = _studied;
+    final ready = [
+      for (final s in settings.sections)
+        if (seen.where((c) => c.section == s).length >= 30) s,
+    ];
+    if (ready.isEmpty) return null;
+    int count(int s) => tests.where((r) => r.section == s).length;
+    ready.sort((a, b) => count(a) != count(b) ? count(a).compareTo(count(b)) : a.compareTo(b));
+    return ready.first;
+  }
+
+  Quiz? modelTest(int section) => quizzes.modelTest(
+        section: section,
+        pool: _enrolled,
+        seen: {for (final c in _studied) c.id},
+        seed: _seed + section,
+      );
+
+  /// Past BEE papers for the enrolled papers.
+  List<PastPaperSet> get pastPapers {
+    final secs = settings.sections.toSet();
+    return [for (final p in quizzes.pastPapers(_enrolled)) if (secs.contains(p.section)) p];
+  }
+
+  /// Today's part of the next unfinished past paper (one part a day).
+  ({PastPaperSet set, int from, List<CourseCard> cards})? get pastPaperPart {
+    if (!has(PlanFeature.pastPapers) || practice.pastOn == _todayKey) return null;
+    final byId = {for (final c in _enrolled) c.id: c};
+    for (final p in pastPapers) {
+      final done = practice.pastDone[p.key] ?? 0;
+      if (done >= p.cardIds.length) continue;
+      final ids = p.cardIds.skip(done).take(QuizBuilder.pastPaperPart);
+      return (set: p, from: done, cards: [for (final id in ids) ?byId[id]]);
+    }
+    return null;
+  }
+
+  /// Saves a finished day quiz or model test; wrong answers join the
+  /// mistakes list. [answers] holds the chosen option per question (-1 none).
+  Future<void> finishQuiz(Quiz q, List<int> answers) async {
+    var score = 0;
+    for (final (i, qq) in q.questions.indexed) {
+      if (i < answers.length && answers[i] == qq.correct) {
+        score++;
+      } else {
+        practice.addMistake(qq.cardId);
+      }
+    }
+    if (q.kind == QuizKind.day) {
+      practice.dayQuizOn = _todayKey;
+    } else {
+      practice.tests.add(TestResult(section: q.section ?? 0, at: clock().toUtc(), score: score, total: q.questions.length));
+    }
+    await store.savePractice();
+    notifyListeners();
+  }
+
+  /// Saves a finished past-paper part; questions marked missed join the
+  /// mistakes list.
+  Future<void> finishPastPart(PastPaperSet set, int done, List<String> missed) async {
+    practice.pastDone[set.key] = done;
+    practice.pastOn = _todayKey;
+    missed.forEach(practice.addMistake);
+    await store.savePractice();
+    notifyListeners();
+  }
+
+  /// Re-studies up to ten mistakes as a sitting (outside the quota).
+  Future<void> startMistakes() async {
+    if (store.sitting != null || !has(PlanFeature.mistakes)) return;
+    final items = [for (final id in mistakes.take(SittingBuilder.maxSlots)) SittingItem(id, ReviewMode.recall)];
+    if (items.isEmpty) return;
+    store.sitting = SavedSitting(items: items, bonus: true, kind: 'mistakes');
+    await store.saveSitting();
     notifyListeners();
   }
 
@@ -397,6 +515,11 @@ class StudyController extends ChangeNotifier {
     }
     d.againToday.remove(id);
     if (rating == StudyRating.didntGet) {
+      practice.addMistake(id);
+    } else if (s.fixMistakes && (rating == StudyRating.understood || rating == StudyRating.simple)) {
+      practice.mistakes.remove(id);
+    }
+    if (rating == StudyRating.didntGet) {
       // Back once at the end of this sitting if a slot is free, otherwise
       // first in the next one.
       final used = s.items.skip(s.index + 1).fold<int>(0, (n, i) => n + _cost(i.cardId));
@@ -414,7 +537,9 @@ class StudyController extends ChangeNotifier {
     // Keep the quota header current card by card.
     _refresh();
     if (s.finished) {
-      if (s.bonus) {
+      if (s.fixMistakes) {
+        // Fixing mistakes is extra and does not use up the bonus set.
+      } else if (s.bonus) {
         d.bonusDone++;
       } else {
         d.sittingsDone++;
@@ -429,7 +554,7 @@ class StudyController extends ChangeNotifier {
       unawaited(syncNow());
       unawaited(_reschedule());
     }
-    await Future.wait([store.saveDay(), store.saveSitting()]);
+    await Future.wait([store.saveDay(), store.saveSitting(), store.savePractice()]);
     notifyListeners();
   }
 

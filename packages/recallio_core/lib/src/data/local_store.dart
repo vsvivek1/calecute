@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../engine/quiz.dart';
 import '../engine/sitting_builder.dart';
 import '../model/learner.dart';
 import '../model/progress.dart';
@@ -73,6 +74,7 @@ class SavedSitting {
     this.screen = 0,
     this.elapsed = 0,
     this.bonus = false,
+    this.kind,
     List<String>? returned,
   }) : returned = returned ?? <String>[];
 
@@ -89,6 +91,11 @@ class SavedSitting {
   /// Cards already sent back to the end of this sitting once.
   final List<String> returned;
 
+  /// A sitting that re-studies the mistakes list (does not count toward
+  /// the quota, like a bonus sitting).
+  bool get fixMistakes => kind == 'mistakes';
+  final String? kind;
+
   bool get finished => index >= items.length;
   SittingItem? get current => finished ? null : items[index];
 
@@ -99,6 +106,7 @@ class SavedSitting {
         'e': elapsed,
         'b': bonus,
         'ret': returned,
+        if (kind != null) 'k': kind,
       };
 
   factory SavedSitting.fromJson(Map<String, dynamic> j) => SavedSitting(
@@ -110,6 +118,50 @@ class SavedSitting {
         elapsed: j['e'] as int? ?? 0,
         bonus: j['b'] as bool? ?? false,
         returned: [for (final s in (j['ret'] as List? ?? const [])) s as String],
+        kind: j['k'] as String?,
+      );
+}
+
+/// Quizzes, tests, past papers and the mistakes list, on the device.
+class PracticeState {
+  PracticeState({List<String>? mistakes, this.dayQuizOn, this.pastOn, List<TestResult>? tests, Map<String, int>? pastDone})
+      : mistakes = mistakes ?? <String>[],
+        tests = tests ?? <TestResult>[],
+        pastDone = pastDone ?? <String, int>{};
+
+  /// Cards answered wrong in a quiz, test or past paper, oldest first. A
+  /// card leaves the list when it is studied again and rated Understood or
+  /// So simple.
+  final List<String> mistakes;
+
+  /// Local date (yyyy-mm-dd) of the last day quiz.
+  String? dayQuizOn;
+
+  /// Local date of the last past-paper part (one part a day).
+  String? pastOn;
+  final List<TestResult> tests;
+
+  /// Past-paper questions done, by set key (`2025-1`).
+  final Map<String, int> pastDone;
+
+  void addMistake(String id) {
+    if (!mistakes.contains(id)) mistakes.add(id);
+  }
+
+  Map<String, dynamic> toJson() => {
+        'm': mistakes,
+        if (dayQuizOn != null) 'dq': dayQuizOn,
+        if (pastOn != null) 'po': pastOn,
+        't': [for (final r in tests) r.toJson()],
+        'p': pastDone,
+      };
+
+  factory PracticeState.fromJson(Map<String, dynamic> j) => PracticeState(
+        mistakes: [for (final s in (j['m'] as List? ?? const [])) s as String],
+        dayQuizOn: j['dq'] as String?,
+        pastOn: j['po'] as String?,
+        tests: [for (final r in (j['t'] as List? ?? const [])) TestResult.fromJson((r as Map).cast<String, dynamic>())],
+        pastDone: {for (final e in ((j['p'] as Map?) ?? const {}).entries) e.key as String: e.value as int},
       );
 }
 
@@ -140,6 +192,7 @@ class LocalStore {
   SavedSitting? sitting;
   DateTime? planStart;
   DateTime? lastReportShown;
+  PracticeState practice = PracticeState();
 
   /// Cards changed since the last successful sync.
   final Set<String> dirty = {};
@@ -184,6 +237,8 @@ class LocalStore {
     day = d == null ? null : DayState.fromJson(d);
     final st = _json('sitting');
     sitting = st == null ? null : SavedSitting.fromJson(st);
+    final pr = _json('practice');
+    practice = pr == null ? PracticeState() : PracticeState.fromJson(pr);
   }
 
   static DateTime? _date(Object? v) => v == null ? null : DateTime.tryParse(v as String);
@@ -253,6 +308,8 @@ class LocalStore {
     }
   }
 
+  Future<void> savePractice() => _prefs.setString(_k('practice'), jsonEncode(practice.toJson()));
+
   /// One rating: card state and log row are written together, then the
   /// feed moves on (learning engine §1).
   Future<void> recordReview(CardProgress p, ReviewEntry e) async {
@@ -276,6 +333,7 @@ class LocalStore {
     sitting = null;
     planStart = null;
     lastReportShown = null;
+    practice = PracticeState();
     lastServerSync = null;
     dirty.clear();
     unsentLogFrom = 0;

@@ -97,6 +97,8 @@ class Planner {
     required int doneToday,
     DateTime? planStart,
     DateTime? finishBy,
+    bool revision = true,
+    bool cram = true,
   }) {
     final today = DateTime(now.year, now.month, now.day);
     final exam = DateTime(examDate.year, examDate.month, examDate.day);
@@ -109,7 +111,9 @@ class Planner {
     final totalDays = math.max(daysLeft, exam.difference(start).inDays);
     final revisionWindow = math.min(14, (totalDays * 0.15).round());
 
-    final mode = daysLeft < 0
+    // Revision weeks and cram mode belong to paid plans; without them the
+    // learner keeps the normal mix of new cards and reviews to the end.
+    var mode = daysLeft < 0
         ? DayMode.afterExam
         : daysLeft == 0
             ? DayMode.examDay
@@ -118,6 +122,8 @@ class Planner {
                 : daysLeft <= revisionWindow + 2
                     ? DayMode.revision
                     : DayMode.normal;
+    if (mode == DayMode.cram && !cram) mode = revision ? DayMode.revision : DayMode.normal;
+    if (mode == DayMode.revision && !revision) mode = DayMode.normal;
 
     final byId = {for (final c in cards) c.id: c};
     final endOfDay = today.add(const Duration(days: 1));

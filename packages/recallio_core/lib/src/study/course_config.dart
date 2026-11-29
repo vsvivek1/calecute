@@ -1,4 +1,4 @@
-import '../access/paper_access.dart';
+import '../access/plans.dart';
 import '../model/learner.dart';
 
 class CourseSection {
@@ -48,7 +48,7 @@ class CourseConfig {
   /// Exam-morning checklist lines (English).
   final List<String> examChecklist;
 
-  /// Paid papers; null means everything is free.
+  /// The course's paid plans; null means everything is free.
   final CoursePricing? pricing;
 
   CourseSection section(int id) => sections.firstWhere((s) => s.id == id, orElse: () => sections.first);
