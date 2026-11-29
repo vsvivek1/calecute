@@ -64,6 +64,11 @@ export function geoWhere(
     blockId?: SQL | string;
     localBodyId?: SQL | string;
     wardId?: SQL | string;
+    /**
+     * Money reports: also admit rows with no district (USER-tier app members
+     * have none), to a SUPER_ADMIN only.
+     */
+    includeNoDistrict?: boolean;
   },
 ): SQL {
   const districtColumn = sql.raw(String(columns.districtId));
@@ -72,7 +77,9 @@ export function geoWhere(
     // Not optional and not caller-supplied. app.visible_districts() returns
     // every district for a SUPER_ADMIN, the assigned ones for a DISTRICT_ADMIN,
     // and nothing for anyone else.
-    sql`${districtColumn} IN (SELECT app.visible_districts())`,
+    columns.includeNoDistrict
+      ? sql`(${districtColumn} IN (SELECT app.visible_districts()) OR (${districtColumn} IS NULL AND app.is_super_admin()))`
+      : sql`${districtColumn} IN (SELECT app.visible_districts())`,
   ];
   if (filter.districtId) {
     clauses.push(sql`${districtColumn} = ${filter.districtId}`);
@@ -569,7 +576,9 @@ export interface LiabilityRow {
   districtNameEn: string;
   outstandingPaise: number;
   panStatus: string;
+  upiId: string | null;
   payable: string;
+  agentId: number;
 }
 
 /** What we owe but have not paid, and whether it can actually be released. */
@@ -588,28 +597,92 @@ export const outstandingLiability: ReportDefinition<LiabilityRow> = {
       value: (r) => (r.outstandingPaise / 100).toFixed(2),
     },
     { key: "pan", header: "PAN status", value: (r) => r.panStatus },
+    { key: "upi", header: "UPI", value: (r) => r.upiId ?? "—" },
     { key: "payable", header: "Releasable", value: (r) => r.payable },
+    // The admin page's Verify PAN buttons need the agent id.
+    { key: "id", header: "Agent id", value: (r) => r.agentId },
   ],
   run: (tx, filter) =>
     rows(
       tx,
       sql`
-        SELECT a.agent_code AS "agentCode", u.name,
-               d.name_en AS "districtNameEn",
+        SELECT a.id AS "agentId", a.agent_code AS "agentCode", u.name,
+               COALESCE(d.name_en, 'App member') AS "districtNameEn",
                COALESCE(sum(c.net_commission_paise), 0)::bigint AS "outstandingPaise",
                COALESCE(pp.pan_status::text, 'NOT_SUBMITTED') AS "panStatus",
-               CASE WHEN pp.pan_status = 'VERIFIED' AND a.mobile_verified_at IS NOT NULL
+               pp.upi_id AS "upiId",
+               -- USER tier (app members): verified PAN and a UPI id or bank
+               -- account; the minimum and the refund hold are applied when
+               -- the monthly batch opens (lib/payouts.ts).
+               CASE WHEN pp.pan_status = 'VERIFIED'
+                         AND CASE WHEN a.tier = 'USER'
+                                  THEN pp.upi_id IS NOT NULL OR pp.bank_account_ciphertext IS NOT NULL
+                                  ELSE a.mobile_verified_at IS NOT NULL END
                     THEN 'yes' ELSE 'no' END AS payable
           FROM commissions c
           JOIN agents a ON a.id = c.agent_id
           JOIN users u ON u.id = a.user_id
-          JOIN districts d ON d.id = c.district_id
+          LEFT JOIN districts d ON d.id = c.district_id
           LEFT JOIN payout_profiles pp ON pp.agent_id = a.id
-         WHERE ${geoWhere(filter, { districtId: "c.district_id" })}
+         WHERE ${geoWhere(filter, { districtId: "c.district_id", includeNoDistrict: true })}
            AND c.status IN ('ACCRUED', 'APPROVED')
-         GROUP BY a.agent_code, u.name, d.name_en, pp.pan_status, a.mobile_verified_at
+         GROUP BY a.id, a.agent_code, a.tier, u.name, d.name_en, pp.pan_status, pp.upi_id,
+                  pp.bank_account_ciphertext, a.mobile_verified_at
         HAVING sum(c.net_commission_paise) > 0
          ORDER BY "outstandingPaise" DESC
+         LIMIT ${filter.limit}`,
+    ),
+};
+
+export interface PayoutSheetRow {
+  period: string;
+  agentCode: string;
+  name: string;
+  tier: string;
+  upiId: string | null;
+  grossCommissionPaise: number;
+  tdsPaise: number;
+  netPaise: number;
+}
+
+/**
+ * Who to pay, and how much, for every batch not yet marked paid: one row per
+ * person with their UPI id. Pay each net amount, then "Mark paid" the batch.
+ */
+export const payoutSheet: ReportDefinition<PayoutSheetRow> = {
+  slug: "payout-sheet",
+  title: "Payout sheet (who to pay this month)",
+  description:
+    "Every unpaid payout batch, one row per person: UPI id, gross, TDS (194H) and the net amount to transfer.",
+  columns: [
+    { key: "period", header: "Batch", value: (r) => r.period },
+    { key: "code", header: "Code", value: (r) => r.agentCode },
+    { key: "name", header: "Name", value: (r) => r.name },
+    { key: "tier", header: "Tier", value: (r) => r.tier },
+    { key: "upi", header: "UPI", value: (r) => r.upiId ?? "—" },
+    { key: "gross", header: "Gross (INR)", value: (r) => (r.grossCommissionPaise / 100).toFixed(2) },
+    { key: "tds", header: "TDS (INR)", value: (r) => (r.tdsPaise / 100).toFixed(2) },
+    { key: "net", header: "Pay (INR)", value: (r) => (r.netPaise / 100).toFixed(2) },
+  ],
+  run: (tx, filter) =>
+    rows(
+      tx,
+      sql`
+        SELECT b.period, a.agent_code AS "agentCode", u.name,
+               COALESCE(a.tier::text, 'SELLER') AS tier, pp.upi_id AS "upiId",
+               sum(c.gross_commission_paise)::bigint AS "grossCommissionPaise",
+               sum(c.tds_paise)::bigint AS "tdsPaise",
+               sum(c.net_commission_paise)::bigint AS "netPaise"
+          FROM commissions c
+          JOIN payout_batches b ON b.id = c.payout_batch_id
+          JOIN agents a ON a.id = c.agent_id
+          JOIN users u ON u.id = a.user_id
+          LEFT JOIN payout_profiles pp ON pp.agent_id = a.id
+         WHERE ${geoWhere(filter, { districtId: "c.district_id", includeNoDistrict: true })}
+           AND b.status <> 'PAID'
+           AND c.status = 'APPROVED'
+         GROUP BY b.period, a.agent_code, u.name, a.tier, pp.upi_id
+         ORDER BY b.period DESC, "netPaise" DESC
          LIMIT ${filter.limit}`,
     ),
 };
@@ -661,7 +734,7 @@ export const tdsByFinancialYear: ReportDefinition<TdsRow> = {
                a.agent_code AS "agentCode", u.name,
                CASE WHEN pp.pan_last4 IS NULL THEN 'NOT SUBMITTED'
                     ELSE 'XXXXX' || pp.pan_last4 END AS "panMasked",
-               d.name_en AS "districtNameEn",
+               COALESCE(d.name_en, 'App member') AS "districtNameEn",
                COALESCE(sum(c.gross_commission_paise), 0)::bigint AS "grossCommissionPaise",
                COALESCE(sum(c.tds_paise), 0)::bigint AS "tdsPaise",
                COALESCE(sum(c.net_commission_paise), 0)::bigint AS "netPaise",
@@ -669,9 +742,9 @@ export const tdsByFinancialYear: ReportDefinition<TdsRow> = {
           FROM commissions c
           JOIN agents a ON a.id = c.agent_id
           JOIN users u ON u.id = a.user_id
-          JOIN districts d ON d.id = c.district_id
+          LEFT JOIN districts d ON d.id = c.district_id
           LEFT JOIN payout_profiles pp ON pp.agent_id = a.id
-         WHERE ${geoWhere(filter, { districtId: "c.district_id" })}
+         WHERE ${geoWhere(filter, { districtId: "c.district_id", includeNoDistrict: true })}
            AND c.status <> 'CANCELLED'
          GROUP BY 1, 2, 3, 4, 5
          ORDER BY 1 DESC, "tdsPaise" DESC
@@ -830,6 +903,7 @@ export const REPORTS = {
   [revenueByGeography.slug]: revenueByGeography,
   [outstandingLiability.slug]: outstandingLiability,
   [tdsByFinancialYear.slug]: tdsByFinancialYear,
+  [payoutSheet.slug]: payoutSheet,
   [funnel.slug]: funnel,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 } as Record<string, ReportDefinition<any>>;

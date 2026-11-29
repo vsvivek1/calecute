@@ -15,6 +15,7 @@
 // Secrets: GOOGLE_PLAY_SA_JSON (Play Console service account key JSON).
 // SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are built in.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { reportPayment } from "../_shared/calecute.ts";
 
 const PACKAGE = "com.calecutech.energyauditor";
 const PAPER = /^paper_([1-4])(?:_off(10|25|50|75|90|99))?$/;
@@ -144,6 +145,9 @@ Deno.serve(async (req) => {
   // every purchase returns the plan.
   const papers = paper ? (recorded as number[] | null) ?? [] : [];
   const { data: tier } = paper ? await admin.rpc("em_plan_of", { p_user: user.id }) : { data: recorded };
+
+  // Referral reward for whoever invited this learner (10%, paid monthly).
+  if (!paper) await reportPayment({ userId: user.id, orderId: p.orderId ?? null, productId, paidAt: time });
 
   // Unacknowledged purchases are refunded by Google after 3 days.
   if (p.acknowledgementState === 0) {

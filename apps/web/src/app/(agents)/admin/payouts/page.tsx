@@ -36,9 +36,10 @@ export default async function AdminPayoutsPage() {
   const session = await requireRole("/admin/payouts", ADMIN_ROLES);
   const isSuper = session.me.user?.role === "SUPER_ADMIN";
 
-  const [catalogue, liability, batches] = await Promise.all([
+  const [catalogue, liability, sheet, batches] = await Promise.all([
     getReportCatalogue(session.token),
     runReport(session.token, "outstanding-liability"),
+    runReport(session.token, "payout-sheet"),
     api
       .get<{ data: Batch[] }>("/admin/payout-batches", { token: session.token })
       .catch(() => ({ data: [] as Batch[] })),
@@ -129,8 +130,11 @@ export default async function AdminPayoutsPage() {
               >
                 <p className="chips-note">
                   
-                    Gathers every releasable commission for the month — verified
-                    PAN and confirmed mobile only, as the published terms say.
+                    Gathers every releasable commission for the month. Sellers:
+                    verified PAN and confirmed mobile. App members: verified PAN,
+                    a UPI id, past the 15-day refund hold, and at least ₹500.
+                    This also runs by itself on the 1st of every month for the
+                    month just ended; pay by the 5th.
                   
                 </p>
                 <div className="filters" style={{ marginBottom: 0 }}>
@@ -196,6 +200,20 @@ export default async function AdminPayoutsPage() {
               ))}
             </div>
           )}
+        </section>
+
+        {/* Who to pay for every batch not yet marked paid. */}
+        <section>
+          <h2>Who to pay
+          </h2>
+          <p className="chips-note">
+            Transfer each &quot;Pay&quot; amount to the UPI id, then mark the batch paid.
+          </p>
+          <ReportTable
+            columns={sheet.columns ?? []}
+            rows={sheet.data ?? []}
+            empty="Nothing to pay right now."
+          />
         </section>
 
         {/* The full liability picture. */}

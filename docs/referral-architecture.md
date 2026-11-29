@@ -14,9 +14,9 @@ Two tiers of referrer, one code namespace, one ledger.
 |---|---|---|
 | Who | every signed-in user of any app, automatically | the vetted commission agents (`agents.tier = 'SELLER'`) |
 | Code | `RF-` + 6 characters, e.g. `RF-7K2M9Q` | `CA-<district>-<seq>`, e.g. `CA-KKD-000123` |
-| Paid product | **1 % of the fee** on every payment the friend makes (`products.user_rate_bps`, default 100) | **10 % to 30 % of the fee**, set per product (`products.seller_rate_bps`, 1000..3000) |
-| Free product | **1 diamond** per friend who joins (`diamond_awards`) — recognition, never money | nothing (sellers do not sell free products) |
-| Payout | existing commissions → payout pipeline, 2 % TDS under 194H | unchanged |
+| Paid product | **10 % of the fee** on every payment the friend makes, for life (`products.user_rate_bps`, default 1000) | **10 % to 30 % of the fee**, set per product (`products.seller_rate_bps`, 1000..3000) |
+| Free product | **1 diamond** per friend who joins (`diamond_awards`), plus 10 % of anything the friend later pays | nothing (sellers do not sell free products) |
+| Payout | **monthly**: batch opens on the 1st, paid by the 5th to UPI; needs verified PAN + UPI, 15-day refund hold, minimum ₹500 (else carries over); 2 % TDS under 194H | monthly batch; verified PAN + confirmed mobile |
 
 "Fee" means the net payment: gross − GST − gateway fee (`payments.net_paise`).
 A product is free when `products.fee_paise IS NULL`.
@@ -156,6 +156,39 @@ attribution's tier and the product's rates; the app never sends a rate.
 `commissionAccrued:false` with a `reason` (`NO_ATTRIBUTION`,
 `AGENT_NOT_APPROVED`, `AGENT_NOT_PLACED`) still records the payment.
 404 means the customer was never claimed (joined without a code).
+
+### 4. Payout details → `GET|PUT /members/{externalRef}/payout-profile` (server key only)
+
+Show the member a "Get paid" form once they have earnings. PAN is asked
+here, never at sign-up.
+
+```sh
+curl -X PUT https://api.calecutech.com/api/v1/members/firebase-uid-123/payout-profile \
+  -H "X-Api-Key: sk_live_…" -H "Content-Type: application/json" \
+  -d '{"pan":"ABCDE1234F","upiId":"name@okaxis"}'
+```
+
+Returns the masked PAN, `panStatus` (`PENDING_VERIFICATION` until Calecute
+checks it), the UPI id and a `payout` block: `ready`, `reasons`
+(`PAN_NOT_VERIFIED`, `UPI_MISSING`), `minimumPaise` (50000), `holdDays` (15),
+`payoutDayOfMonth` (5), `pendingPaise`, `paidPaise`. A PAN registered to another
+account is `409 PAN_ALREADY_USED`. Either field may be sent alone.
+
+### 5. On refund → `POST /payments/{externalRef}/refund` (server key only)
+
+Cancels the commission on that payment unless it was already paid out. Safe
+to repeat.
+
+## Monthly payout
+
+- 1st of the month, 08:30 IST: Vercel Cron calls `GET /cron/payout-batch`
+  (`Authorization: Bearer $CRON_SECRET`), which opens the batch for the month
+  just ended (`lib/payouts.ts`). Same rules as `POST /admin/payout-batches`.
+- The admin payouts page shows "Who to pay" (`payout-sheet` report): one row
+  per person with UPI id, gross, TDS and the amount to send.
+- Pay each by UPI by the 5th, then "Mark paid" the batch with the reference.
+- Below ₹500, still inside the 15-day hold, or no verified PAN / UPI: the
+  commission stays ACCRUED and joins a later month.
 
 ## Links, QR and the Play install referrer
 

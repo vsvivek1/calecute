@@ -2,18 +2,18 @@
  * GET  /api/v1/admin/payout-batches — list
  * POST /api/v1/admin/payout-batches — open a batch for a month
  *
- * A batch gathers every releasable commission for a period. Commission is only
- * pulled in when the agent's PAN is verified and their mobile is confirmed,
- * which is what the published terms say.
+ * A batch gathers every releasable commission for a period. The rules are in
+ * lib/payouts.ts. The monthly cron opens the same batch on the 1st.
  */
 import { z } from "zod";
-import { desc, sql } from "drizzle-orm";
+import { desc } from "drizzle-orm";
 import { handler, preflight } from "@/lib/http";
 import { authedRoute, ok } from "@/lib/route";
 import { SUPER_ONLY, ADMIN_ROLES } from "@/lib/auth/context";
 import { parseBody } from "@/lib/validation";
 import { RULES } from "@/lib/ratelimit";
 import { payoutBatches } from "@/db/schema";
+import { openPayoutBatch } from "@/lib/payouts";
 import { record } from "@/lib/audit";
 import { withIdempotency } from "@/lib/idempotency";
 
@@ -51,42 +51,11 @@ export const POST = handler(
           requestBody: body,
         },
         async () => {
-          const [batch] = await ctx.tx
-            .insert(payoutBatches)
-            .values({ period: body.period, note: body.note ?? null })
-            .onConflictDoNothing({ target: payoutBatches.period })
-            .returning();
-
-          if (!batch) {
-            return {
-              status: 200,
-              body: { created: false, reason: "A batch already exists for that period" },
-            };
+          const opened = await openPayoutBatch(ctx.tx, body.period, body.note ?? null);
+          if (!opened.created) {
+            return { status: 200, body: { created: false, reason: opened.reason } };
           }
-
-          // Attach every releasable commission. The PAN and mobile conditions
-          // live in SQL rather than in a loop so the set is consistent.
-          const attached = await ctx.tx.execute(sql`
-            UPDATE commissions c
-               SET payout_batch_id = ${batch.id}, status = 'APPROVED'
-              FROM agents a
-              LEFT JOIN payout_profiles pp ON pp.agent_id = a.id
-             WHERE c.agent_id = a.id
-               AND c.status = 'ACCRUED'
-               AND c.payout_batch_id IS NULL
-               AND pp.pan_status = 'VERIFIED'
-               AND a.mobile_verified_at IS NOT NULL
-             RETURNING c.id, c.net_commission_paise
-          `);
-
-          const rows = attached as unknown as {
-            id: number;
-            net_commission_paise: string | number;
-          }[];
-          const total = rows.reduce(
-            (sum, row) => sum + Number(row.net_commission_paise),
-            0,
-          );
+          const { batch, commissionCount, totalNetPaise } = opened;
 
           await record(ctx.tx, {
             request: ctx.request,
@@ -96,8 +65,8 @@ export const POST = handler(
             entityId: batch.id,
             after: {
               period: batch.period,
-              commissionCount: rows.length,
-              totalPaise: total,
+              commissionCount,
+              totalPaise: totalNetPaise,
             },
           });
 
@@ -106,8 +75,8 @@ export const POST = handler(
             body: {
               created: true,
               batch: { id: batch.id, period: batch.period, status: batch.status },
-              commissionCount: rows.length,
-              totalNetPaise: total,
+              commissionCount,
+              totalNetPaise,
             },
           };
         },

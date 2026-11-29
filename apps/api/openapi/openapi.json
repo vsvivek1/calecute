@@ -7138,7 +7138,7 @@
           "admin-actions"
         ],
         "summary": "Open a payout batch for a month",
-        "description": "Gathers every releasable commission for the period. A commission is only pulled in when the agent's PAN is verified and their mobile confirmed, which is what the published terms say.\n\n**Requires role:** SUPER_ADMIN",
+        "description": "Gathers every releasable commission for the period. Sellers: PAN verified and mobile confirmed, as the published terms say. App members (USER tier): PAN verified, a UPI id or bank account on file, older than the 15-day refund hold, and at least ₹500 in total; below that it carries to a later month. The monthly cron opens the same batch on the 1st.\n\n**Requires role:** SUPER_ADMIN",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -8493,7 +8493,7 @@
           "attribution"
         ],
         "summary": "Record a customer payment and accrue commission",
-        "description": "Creates money, so: an `Idempotency-Key` is mandatory, `externalRef` is\nunique as a second line of defence, and the arithmetic is re-checked by a\ndatabase constraint so a bug here cannot write an inconsistent ledger row.\n\nCommission is a percentage of the amount net of GST and gateway charges,\nless 2% TDS under Section 194H. The percentage depends on who holds the\nattribution: a SELLER earns the product's `sellerRateBps` (10% to 30%),\na USER-tier member earns the product's `userRateBps` (default 1%). It\naccrues only for an APPROVED referrer; an unattributed payment is recorded\nwith `commissionAccrued: false` rather than rejected.\n\nOnly a SERVER key may call this — a client key ships inside an app. The\ncustomer reference is namespaced exactly as in `/attribution/claim`.\n\n**Requires role:** API key (server only), or SUPER_ADMIN",
+        "description": "Creates money, so: an `Idempotency-Key` is mandatory, `externalRef` is\nunique as a second line of defence, and the arithmetic is re-checked by a\ndatabase constraint so a bug here cannot write an inconsistent ledger row.\n\nCommission is a percentage of the amount net of GST and gateway charges,\nless 2% TDS under Section 194H. The percentage depends on who holds the\nattribution: a SELLER earns the product's `sellerRateBps` (10% to 30%),\na USER-tier member earns the product's `userRateBps` (default 10%). It\naccrues only for an APPROVED referrer; an unattributed payment is recorded\nwith `commissionAccrued: false` rather than rejected.\n\nOnly a SERVER key may call this — a client key ships inside an app. The\ncustomer reference is namespaced exactly as in `/attribution/claim`.\n\n**Requires role:** API key (server only), or SUPER_ADMIN",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -8854,6 +8854,437 @@
           },
           "404": {
             "description": "No member with that reference.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded. See RateLimit-* and Retry-After headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error. The requestId identifies it in the logs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/{externalRef}/payout-profile": {
+      "get": {
+        "tags": [
+          "referral"
+        ],
+        "summary": "A member's payout details, masked, and whether a payout can be made",
+        "description": "PAN status and mask, UPI id, and the payout rules: minimum, refund hold\nand the day of the month money goes out. Never returns a PAN.\n\n**Requires role:** API key (server only)",
+        "parameters": [
+          {
+            "name": "externalRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "Your own user id, as sent to POST /members."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per window."
+              },
+              "RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in this window."
+              },
+              "RateLimit-Reset": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, or a geography id was not recognised.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired access token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated but not permitted, or outside district scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No member with that reference.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded. See RateLimit-* and Retry-After headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error. The requestId identifies it in the logs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "referral"
+        ],
+        "summary": "Save a member's PAN and/or UPI id for payouts",
+        "description": "Collected only when the member chooses to, from inside your app. The PAN\nis encrypted, fingerprinted for duplicates and never returned; a new or\nchanged PAN waits for verification by Calecute. One account per PAN:\na PAN registered elsewhere returns 409 PAN_ALREADY_USED.\n\n**Requires role:** API key (server only)",
+        "parameters": [
+          {
+            "name": "externalRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "Your own user id, as sent to POST /members."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pan": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z]{5}[0-9]{4}[A-Za-z]$"
+                  },
+                  "upiId": {
+                    "type": "string",
+                    "examples": [
+                      "name@okaxis"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per window."
+              },
+              "RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in this window."
+              },
+              "RateLimit-Reset": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, or a geography id was not recognised.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired access token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated but not permitted, or outside district scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No member with that reference.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PAN_ALREADY_USED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded. See RateLimit-* and Retry-After headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error. The requestId identifies it in the logs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payments/{externalRef}/refund": {
+      "post": {
+        "tags": [
+          "attribution"
+        ],
+        "summary": "A payment was refunded: cancel its unpaid commission",
+        "description": "Cancels the referrer's commission on this payment unless it has already been paid out. Scoped to the key's own product. Safe to repeat.\n\n**Requires role:** API key (server only)",
+        "parameters": [
+          {
+            "name": "externalRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "The payment's externalRef, as sent to POST /payments."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per window."
+              },
+              "RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in this window."
+              },
+              "RateLimit-Reset": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, or a geography id was not recognised.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired access token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated but not permitted, or outside district scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded. See RateLimit-* and Retry-After headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error. The requestId identifies it in the logs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cron/payout-batch": {
+      "get": {
+        "tags": [
+          "admin-actions"
+        ],
+        "summary": "Monthly payout run (Vercel Cron)",
+        "description": "Opens the payout batch for the month just ended, with the same rules as POST /admin/payout-batches. Called on the 1st of each month with `Authorization: Bearer $CRON_SECRET`. Moves no money.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests allowed per window."
+              },
+              "RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Requests left in this window."
+              },
+              "RateLimit-Reset": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed, or a geography id was not recognised.",
             "content": {
               "application/json": {
                 "schema": {
