@@ -57,8 +57,14 @@ class _DoubtViewState extends State<_DoubtView> {
       _error = null;
     });
     try {
+      final card = widget.card;
       final res = await client.functions.invoke(fn, body: {
-        'cardId': widget.card.id,
+        'cardId': card.id,
+        'topic': card.topic,
+        'prompt': card.prompt,
+        'answer': card.answer,
+        'explain': card.why,
+        'steps': [for (final s in card.steps) '${s.text}: ${s.answer ?? ''}'],
         'question': text,
         'lang': widget.controller.settings.language,
       });
