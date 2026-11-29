@@ -421,6 +421,11 @@ export const agents = pgTable(
     termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
     privacyConsentAt: timestamp("privacy_consent_at", { withTimezone: true }),
     firstSaleAt: timestamp("first_sale_at", { withTimezone: true }),
+    /**
+     * A chosen partner's own reward rate in basis points (e.g. 2000 = 20%),
+     * used instead of the product rate. Null = the default. drizzle/0011.
+     */
+    customRateBps: smallint("custom_rate_bps"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

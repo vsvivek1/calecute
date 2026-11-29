@@ -499,6 +499,7 @@ const memberSchema: Json = {
     tier: { type: "string", enum: ["USER"] },
     status: { type: "string", description: "APPROVED unless an administrator suspended the member." },
     stats: ref("MemberStats"),
+    rateBps: { type: "integer", description: "What this member earns on a friend's payment, in basis points: their own rate if one was set, else the product's." },
     product: {
       type: "object",
       required: ["slug", "name", "isFree", "userRateBps"],
@@ -2135,6 +2136,30 @@ export function buildSpec(serverUrl: string): Json {
             "200": ok200({ type: "object" }),
             "404": errorResponse("No member with that reference."),
             "409": errorResponse("PAN_ALREADY_USED."),
+          },
+        }),
+      },
+      "/members/{externalRef}/rate": {
+        put: operation({
+          tag: "referral",
+          summary: "Give a chosen partner their own reward rate",
+          description: [
+            "Everyone earns the product's `userRateBps` (10%). A partner can be given",
+            "their own rate, 0 to 5000 bps (50%), e.g. 2000 = 20%; `null` returns them",
+            "to the default. Applies to payments recorded from now on.",
+          ].join("\n"),
+          roles: "API key (server only)",
+          parameters: [
+            { name: "externalRef", in: "path", required: true, schema: { type: "string", maxLength: 120 }, description: "Your own user id, as sent to POST /members." },
+          ],
+          requestBody: body({
+            type: "object",
+            required: ["rateBps"],
+            properties: { rateBps: { type: ["integer", "null"], minimum: 0, maximum: 5000 } },
+          }),
+          responses: {
+            "200": ok200({ type: "object" }),
+            "404": errorResponse("No member with that reference."),
           },
         }),
       },

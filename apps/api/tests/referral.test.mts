@@ -120,3 +120,12 @@ test("payout periods: the cron on the 1st opens the month just ended", async () 
   assert.equal(previousPeriod(new Date("2026-12-01T03:00:00Z")), "2026-11");
   assert.equal(previousPeriod(new Date("2027-01-01T03:00:00Z")), "2026-12");
 });
+
+test("a chosen partner's own rate replaces the product rate", async () => {
+  const { MAX_CUSTOM_RATE_BPS } = await import("../src/lib/referral.ts");
+  assert.equal(rateBpsFor("USER", paid, 2000), 2000);
+  assert.equal(rateBpsFor("USER", paid, null), 1000);
+  assert.equal(rateBpsFor("USER", paid, 99999), MAX_CUSTOM_RATE_BPS);
+  // Sellers keep their own band.
+  assert.equal(rateBpsFor("SELLER", paid, 4000), 2000);
+});

@@ -17,6 +17,7 @@ import { ApiError } from "./errors";
 import {
   generateUserCode,
   isFreeProduct,
+  rateBpsFor,
   userQrUrl,
   userReferralLink,
   userWhatsappShareLink,
@@ -28,6 +29,7 @@ export interface MemberRow {
   agentCode: string;
   status: string;
   displayName: string | null;
+  customRateBps: number | null;
 }
 
 export function memberExternalRef(product: ServiceProduct, externalRef: string): string {
@@ -46,6 +48,7 @@ export async function findMember(
       agentCode: agents.agentCode,
       status: agents.status,
       displayName: agents.displayName,
+      customRateBps: agents.customRateBps,
     })
     .from(users)
     .innerJoin(agents, eq(agents.userId, users.id))
@@ -128,7 +131,7 @@ export async function ensureMember(
       });
 
     if (inserted) {
-      return { member: { userId: user.id, ...inserted }, created: true };
+      return { member: { userId: user.id, customRateBps: null, ...inserted }, created: true };
     }
 
     const found = await findMember(tx, product, input.externalRef);
@@ -186,6 +189,8 @@ export async function memberResponse(
     tier: "USER" as const,
     status: member.status,
     stats: await memberStats(tx, member.agentId),
+    /** What this member earns on a friend's payment: their own rate if set, else the product's. */
+    rateBps: rateBpsFor("USER", product, member.customRateBps),
     product: {
       slug: product.slug,
       name: product.nameEn,
