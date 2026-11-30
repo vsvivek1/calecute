@@ -281,7 +281,7 @@ export const users = pgTable(
      * `<product_slug>:<the app's own user id>` for a member created through
      * POST /members. Such a user never signs in to this API; the row exists so
      * a USER-tier agent can hang off it. Exactly one of googleSub/externalRef
-     * is set (CHECK users_identity_check, users_product_user_check).
+     * is set (CHECK users_identity_check, users_product_user_check), and such a user is always AGENT (users_product_user_role_check, 0012).
      */
     externalRef: text("external_ref").unique(),
     /** Required for a Google user; a product user may have none. */
