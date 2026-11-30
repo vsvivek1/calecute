@@ -222,3 +222,5 @@ begin
   delete from energy_manager.profiles where user_id = uid;
   delete from energy_manager.ai_requests where user_id = uid;
 end $$;
+revoke all on function public.em_delete_my_data() from public, anon;
+grant execute on function public.em_delete_my_data() to authenticated;
