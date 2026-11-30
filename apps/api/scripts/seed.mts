@@ -393,9 +393,12 @@ async function seedSuperAdmins() {
     // Match on email, not google_sub: once the admin has signed in the row
     // carries their real subject, and inserting the placeholder again would
     // trip the unique email index.
+    // Only the Google account: an app member row (external_ref set) may carry
+    // the same address, and promoting it breaks POST /members for that person
+    // in every app (RLS lets a service key write only AGENT product users).
     const updated = await sql`
       UPDATE users SET role = 'SUPER_ADMIN'
-      WHERE lower(email) = lower(${admin.email})
+      WHERE lower(email) = lower(${admin.email}) AND external_ref IS NULL
     `;
     if (updated.count > 0) continue;
     await sql`
