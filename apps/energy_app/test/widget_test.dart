@@ -8,13 +8,14 @@ void main() {
     expect(energyCourse.exam.date.year, greaterThanOrEqualTo(2027));
   });
 
-  test('three plans at the agreed prices, Premium marked best value', () {
+  test('three monthly plans at the agreed prices, Premium marked best value', () {
     final p = energyCourse.pricing!;
     expect(p.priceOf(PlanTier.basic), 199);
     expect(p.priceOf(PlanTier.standard), 449);
     expect(p.priceOf(PlanTier.premium), 499);
     expect(p.bestValue, PlanTier.premium);
-    expect(p.upgradePrice(PlanTier.standard, PlanTier.premium), 50);
+    expect(p.productFor(PlanTier.basic), 'sub_basic');
+    expect(p.androidPackage, 'com.calecutech.energyauditor');
     expect(p.aiFunction, 'em-ai-help');
   });
 }

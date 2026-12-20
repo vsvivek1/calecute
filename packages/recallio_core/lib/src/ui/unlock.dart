@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../access/plan_access.dart';
 import '../access/plans.dart';
@@ -37,7 +38,8 @@ class UnlockCard extends StatelessWidget {
           FilledButton.icon(
             onPressed: () => showPlansSheet(context, c, auth),
             icon: const Icon(Icons.lock_open),
-            label: Text(t.seePlansFrom(CoursePricing.format(pr.currency, pr.priceOf(PlanTier.basic)))),
+            label: Text(t.seePlansFrom(t.perMonth(c.access?.listPrice(PlanTier.basic) ??
+                CoursePricing.format(pr.currency, pr.priceOf(PlanTier.basic))))),
           ),
         ]),
       ),
@@ -163,7 +165,7 @@ class _PlansViewState extends State<PlansView> {
               Text(t.plansTitle, style: theme.textTheme.headlineSmall!.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
               Text(t.plansNote, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-              if (a.paid) ...[
+              if (a.until != null) ...[
                 const SizedBox(height: 4),
                 Text(t.upgradeNote, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
               ],
@@ -247,7 +249,8 @@ class _PlanCard extends StatelessWidget {
     final below = access.tier.index > plan.index;
     final canBuy = plan.index > access.tier.index;
     final list = access.listPrice(plan);
-    final pay = access.payPrice(plan);
+    final first = access.firstPrice(plan);
+    final offer = canBuy && first != list;
     final prev = PlanTier.values[plan.index - 1];
     final gap = pr.priceOf(plan) - pr.priceOf(prev);
     return Container(
@@ -268,11 +271,7 @@ class _PlanCard extends StatelessWidget {
               child: Text(t.bestValue, style: TextStyle(color: s.onPrimary, fontSize: 12.5, fontWeight: FontWeight.w700)),
             ),
           const Spacer(),
-          if (canBuy && pay != list) ...[
-            Text(list, style: const TextStyle(decoration: TextDecoration.lineThrough)),
-            const SizedBox(width: 6),
-          ],
-          Text(canBuy ? pay : list, style: Theme.of(context).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w800)),
+          Text(t.perMonth(list), style: Theme.of(context).textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
         ]),
         if (best && prev != PlanTier.free && gap > 0) ...[
           const SizedBox(height: 2),
@@ -291,6 +290,11 @@ class _PlanCard extends StatelessWidget {
               Expanded(child: Text(t.featureName(f), style: const TextStyle(height: 1.3))),
             ]),
           ),
+        if (offer) ...[
+          const SizedBox(height: 4),
+          Text('${t.firstMonth(first)}. ${t.thenMonthly(list)}',
+              style: TextStyle(color: s.primary, fontWeight: FontWeight.w600)),
+        ],
         const SizedBox(height: 8),
         if (current || below)
           Chip(avatar: const Icon(Icons.verified, size: 18), label: Text(current ? t.planCurrent : t.inPlan(access.tier)))
@@ -313,7 +317,12 @@ class _PlanCard extends StatelessWidget {
     );
   }
 
-  String _label(T t) => access.paid ? t.upgradeTo(plan, access.payPrice(plan)) : t.getPlan(plan, access.payPrice(plan));
+  String _label(T t) {
+    final list = access.listPrice(plan);
+    final first = access.firstPrice(plan);
+    final price = first == list ? t.perMonth(list) : t.firstMonth(first);
+    return access.paid ? t.upgradeTo(plan, price) : t.getPlan(plan, price);
+  }
 }
 
 /// Profile-sheet section: the learner's plan and a way to see or upgrade it.
@@ -335,6 +344,14 @@ class PlanSection extends StatelessWidget {
         ),
         if (a.paid) const Icon(Icons.verified),
       ]),
+      if (a.until != null) ...[
+        const SizedBox(height: 4),
+        Text(a.renews ? t.planRenews(_day(a.until!)) : t.planEnds(_day(a.until!))),
+        TextButton(
+          onPressed: () => launchUrl(a.manageUri!, mode: LaunchMode.externalApplication),
+          child: Text(t.managePlan),
+        ),
+      ],
       if (a.tier != PlanTier.premium) ...[
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
@@ -346,3 +363,5 @@ class PlanSection extends StatelessWidget {
     ]);
   }
 }
+
+String _day(DateTime d) => '${'${d.day}'.padLeft(2, '0')}/${'${d.month}'.padLeft(2, '0')}/${d.year}';

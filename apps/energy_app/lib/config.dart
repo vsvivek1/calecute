@@ -39,17 +39,18 @@ final energyCourse = CourseConfig(
   termsUrl: 'https://calecutech.com/apps/recallio-energy-manager/terms',
   deleteAccountUrl: 'https://calecutech.com/apps/recallio-energy-manager/delete-account',
   inviteUrl: 'https://calecutech.com/rewards?app=recallio-energy-manager',
-  // Three one-time plans for the whole course (all four papers), valid
-  // until the exam (vivek, 2026-11-29): Basic ₹199, Standard ₹449, Premium
-  // ₹499 ("Best value"). What each plan opens is PlanFeature in
+  // Three monthly plans for the whole course (all four papers), sold as Play
+  // subscriptions (vivek, 2026-12-20): Basic ₹199, Standard ₹449, Premium
+  // ₹499 a month ("Best value"). What each plan opens is PlanFeature in
   // recallio_core; Play products are listed in docs/recallio/PRICING.md.
   // The first 20 cards of every paper stay free.
   pricing: const CoursePricing(
     freeCardsPerSection: 20,
     prices: {PlanTier.basic: 199, PlanTier.standard: 449, PlanTier.premium: 499},
-    myPlanRpc: 'em_my_plan',
+    myPlanRpc: 'em_my_plan_info',
     applyCouponRpc: 'em_apply_coupon',
     verifyFunction: 'em-play-verify',
+    androidPackage: 'com.calecutech.energyauditor',
     aiFunction: 'em-ai-help',
   ),
   examChecklist: const [

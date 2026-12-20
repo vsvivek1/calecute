@@ -34,7 +34,7 @@ One screen. One card fills it. No skipping: the sitting (card ids, position, sec
 
 ## Plans and practice
 
-A course with pricing sells three one-time plans for the whole course, valid until the exam (Energy Manager: Basic ₹199, Standard ₹449, Premium ₹499; see `docs/recallio/PRICING.md`). `PlanFeature` is the one table of what each plan opens; the feed, the card view and the paywall all read it, and the server keeps the plan (`em_my_plan`).
+A course with pricing sells three monthly plans for the whole course as Play subscriptions (Energy Manager: Basic ₹199, Standard ₹449, Premium ₹499 a month; see `docs/recallio/PRICING.md`). `PlanFeature` is the one table of what each plan opens; the feed, the card view and the paywall all read it, and the server keeps the plan and its dates (`em_my_plan_info`).
 
 - **Free**: the first cards of each paper.
 - **Basic**: every daily card, the day quiz.

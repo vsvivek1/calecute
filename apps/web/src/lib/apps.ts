@@ -1107,9 +1107,9 @@ export const APPS: AppEntry[] = [
       "After the day's cards: a day quiz, full model tests for each paper, your mistakes list and past BEE papers with answers.",
       "Four honest buttons after each card — Didn't get it, Tough, Understood, So simple — and the card comes back when you need it.",
       "Works offline; sign in to use the same progress on phone and web.",
-      "The first 20 cards of every paper are free; then one plan for all four papers, paid once: Basic ₹199, Standard ₹449 or Premium ₹499, with no subscription.",
+      "The first 20 cards of every paper are free; then one monthly plan for all four papers: Basic ₹199, Standard ₹449 or Premium ₹499 a month. Cancel any time in Google Play.",
     ],
-    policyUpdated: "November 29, 2026",
+    policyUpdated: "December 20, 2026",
     serviceName: "the Recallio Energy Manager service",
     signInHelp:
       "Signing in is optional and uses Google only. If sign-in fails, check that the Google account has a verified email address. Progress made before signing in stays on the device and is uploaded when you sign in.",
@@ -1119,9 +1119,9 @@ export const APPS: AppEntry[] = [
       "The doubts you asked AI help and its answers",
     ],
     retainsOnDelete:
-      "Which plan you bought (and any paper you unlocked earlier), with the Google Play order id or coupon behind it, is kept as a purchase record so nothing you paid for is lost. The doubts you asked AI help are deleted with your account. Nothing identifying your study is kept. Your Google sign-in itself is shared with other Calecute Recallio apps; to remove it as well, write to us from that address.",
+      "Which plan you bought (and any paper you unlocked earlier), with the Google Play order id or coupon behind it, is kept as a purchase record so nothing you paid for is lost. Deleting your account does not cancel a monthly plan: cancel it in Google Play first, under Payments & subscriptions, or Google will keep charging you. The doubts you asked AI help are deleted with your account. Nothing identifying your study is kept. Your Google sign-in itself is shared with other Calecute Recallio apps; to remove it as well, write to us from that address.",
     terms: {
-      updated: "November 29, 2026",
+      updated: "December 20, 2026",
       intro:
         "These terms apply to the Recallio Energy Manager app and web app. Where they differ from our general terms of service, these take precedence for this app.",
       sections: [
@@ -1142,10 +1142,11 @@ export const APPS: AppEntry[] = [
         {
           heading: "Free cards, plans and refunds",
           body: [
-            "The first 20 cards of every paper are free, so you can judge the method before paying. After that you choose one plan for all four papers, bought once on Google Play and valid until your exam: Basic ₹199 (every daily card and the day quizzes), Standard ₹449 (adds model tests, revision weeks and the mistakes list) or Premium ₹499 (adds AI doubt help, cram mode, step-by-step numerical solutions, past papers with answers and the weekly report). There is no subscription and nothing renews.",
-            "You can move to a higher plan at any time and pay only the difference. A coupon code we issue can lower the price of a new plan or open Premium. If you unlocked a paper before these plans, you have Premium.",
+            "The first 20 cards of every paper are free, so you can judge the method before paying. After that you choose one plan for all four papers, paid monthly through Google Play: Basic ₹199 a month (every daily card and the day quizzes), Standard ₹449 a month (adds model tests, revision weeks and the mistakes list) or Premium ₹499 a month (adds AI doubt help, cram mode, step-by-step numerical solutions, past papers with answers and the weekly report). The plan is a subscription: it renews every month at that price until you cancel.",
+            "You can cancel at any time in Google Play, under Payments & subscriptions. Your plan then stays open until the end of the month you have paid for, and closes after that. If a payment fails and is not fixed, the plan closes; your study record is kept.",
+            "You can move to a higher plan at any time: you pay the difference for the days left in the month, then the new price every month. A coupon code we issue can lower the first month of a new plan or open Premium. If you unlocked a paper before these plans, you have Premium.",
             "AI doubt help answers questions about the card on screen, up to 30 a day. Its answers can be wrong; use Report on any answer that looks wrong and check important points against the guide books.",
-            "Your plan is tied to your Google sign-in and stays open on every phone and on the web. Sign in with the same account to restore it.",
+            "Your plan is tied to your Google sign-in and opens on every phone and on the web while it is active. Sign in with the same account to restore it.",
             "Google is the merchant of record for Play purchases. Refunds follow Google Play's refund policy and are requested through Google; we cannot reverse a Play charge ourselves.",
           ],
         },

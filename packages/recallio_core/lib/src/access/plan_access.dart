@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,11 +22,13 @@ class StorePurchase {
 abstract class StoreBilling {
   Future<bool> available();
 
-  /// Localized prices by product id.
+  /// Localized monthly prices by product id, and first-month offer prices by
+  /// `<product>:<offer>`.
   Future<Map<String, String>> prices(Set<String> productIds);
 
-  /// Starts a purchase; the result arrives on [purchases].
-  Future<void> buy(String productId, {required String accountId});
+  /// Starts a subscription; the result arrives on [purchases]. [replaces] is
+  /// the product of a subscription this one takes over (an upgrade).
+  Future<void> buy(String productId, {required String accountId, String? replaces});
 
   /// Asks the store to re-send past purchases on [purchases].
   Future<void> restore();
@@ -53,7 +56,8 @@ class CouponResult {
 /// A plan opens only after a verified payment (Google Play on Android) or a
 /// special reviewer/admin code. The plan lives on the server, tied to the
 /// signed-in account; the device keeps a copy so the app works offline.
-/// A learner can move up later by paying the difference.
+/// A plan is open while its monthly subscription is paid. A learner can move
+/// up at any time; Google Play charges the difference for the days left.
 class PlanAccess extends ChangeNotifier {
   PlanAccess({
     required this.pricing,
@@ -67,7 +71,20 @@ class PlanAccess extends ChangeNotifier {
   final StoreBilling? billing;
   final String _key;
 
+  /// How long a subscription stays open on a device that cannot reach the
+  /// server to see its renewal.
+  static const offlineGrace = Duration(days: 3);
+
   PlanTier _tier = PlanTier.free;
+
+  /// The part of the plan that does not end (opening codes).
+  PlanTier _lasting = PlanTier.free;
+  DateTime? _until;
+  bool _renews = false;
+  String? _product;
+
+  /// Subscriptions bought on this device and checked for this account.
+  final Set<String> _owned = {};
   final Map<String, String> _prices = {};
   bool _storeReady = false;
   PlanTier? _buying;
@@ -78,9 +95,22 @@ class PlanAccess extends ChangeNotifier {
   StreamSubscription<List<StorePurchase>>? _sub;
   StreamSubscription<String>? _errSub;
 
-  PlanTier get tier => _tier;
-  bool has(PlanFeature f) => f.openIn(_tier);
-  bool get paid => _tier != PlanTier.free;
+  PlanTier get tier {
+    final u = _until;
+    return u != null && DateTime.now().isAfter(u.add(offlineGrace)) ? _lasting : _tier;
+  }
+
+  bool has(PlanFeature f) => f.openIn(tier);
+  bool get paid => tier != PlanTier.free;
+
+  /// Paid up to this day; null without a monthly subscription.
+  DateTime? get until => tier == _lasting ? null : _until;
+
+  /// False once the learner cancels in Google Play.
+  bool get renews => _renews;
+
+  /// Google Play's page to change or cancel the subscription, if there is one.
+  Uri? get manageUri => until == null || _product == null ? null : pricing.manageUri(_product!);
   bool get signedIn => client?.auth.currentUser != null;
 
   /// True when this device can pay in the app (Android with Play).
@@ -102,20 +132,19 @@ class PlanAccess extends ChangeNotifier {
 
   String _label(int amount) => CoursePricing.format(pricing.currency, amount);
 
-  /// The plan's full price (always the list price, for comparing plans).
-  String listPrice(PlanTier t) => _label(pricing.priceOf(t));
+  /// The plan's price a month. The store's own text when known.
+  String listPrice(PlanTier t) => _prices[pricing.productFor(t)] ?? _label(pricing.priceOf(t));
 
-  /// What this learner pays for [t] now: the difference when upgrading,
-  /// the coupon price for a new plan. The store's own text when known.
-  String payPrice(PlanTier t) {
+  /// What this learner pays for the first month of [t]: the coupon price for
+  /// a new plan, else the monthly price.
+  String firstPrice(PlanTier t) {
     final pct = paid ? 0 : _pct;
-    final id = pricing.productFor(t, from: _tier, pct: pct);
-    final amount = paid ? pricing.upgradePrice(_tier, t) : pricing.discounted(pricing.priceOf(t), pct);
-    return _prices[id] ?? _label(amount);
+    if (pct == 0) return listPrice(t);
+    return _prices[pricing.productFor(t, pct: pct)] ?? _label(pricing.discounted(pricing.priceOf(t), pct));
   }
 
   /// Plans this learner can still buy, cheapest first.
-  List<PlanTier> get offers => [for (final t in CoursePricing.paid) if (t.index > _tier.index) t];
+  List<PlanTier> get offers => [for (final t in CoursePricing.paid) if (t.index > tier.index) t];
 
   void removeCoupon() {
     _pct = 0;
@@ -125,7 +154,12 @@ class PlanAccess extends ChangeNotifier {
 
   Future<void> start() async {
     final prefs = await SharedPreferences.getInstance();
-    _tier = PlanTier.fromLevel(prefs.getInt(_key));
+    final saved = prefs.getString('$_key.info');
+    if (saved != null) {
+      try {
+        _read(jsonDecode(saved) as Map);
+      } catch (_) {}
+    }
     notifyListeners();
     final b = billing;
     if (b != null) {
@@ -150,7 +184,7 @@ class PlanAccess extends ChangeNotifier {
     final b = billing;
     if (b == null || !_storeReady) return;
     try {
-      _prices.addAll(await b.prices(pricing.productsFor(_tier, paid ? 0 : _pct)));
+      _prices.addAll(await b.prices(pricing.products));
     } catch (_) {}
   }
 
@@ -161,7 +195,14 @@ class PlanAccess extends ChangeNotifier {
     if (c == null || c.auth.currentUser == null) return;
     try {
       final res = await c.rpc(pricing.myPlanRpc);
-      await _save(PlanTier.fromLevel((res as num?)?.toInt()));
+      if (res is Map) {
+        await _save(res);
+        // A renewal or a cancellation may be waiting at Google.
+        if (res['check'] == true) {
+          final r = await c.functions.invoke(pricing.verifyFunction, body: {'refresh': true});
+          if (r.data is Map && (r.data as Map)['tier'] is num) await _save(r.data as Map);
+        }
+      }
     } catch (_) {
       // Offline: keep the device copy.
     }
@@ -184,12 +225,13 @@ class PlanAccess extends ChangeNotifier {
       final res = await c.rpc(pricing.applyCouponRpc, params: {'p_code': k});
       final m = res is Map ? res : const {};
       if (m['kind'] == 'unlock') {
-        await _save(PlanTier.fromLevel((m['tier'] as num?)?.toInt() ?? PlanTier.premium.level));
+        final t = (m['tier'] as num?)?.toInt() ?? PlanTier.premium.level;
+        await _save({'tier': t, 'lasting': t});
         return const CouponResult(unlocked: true);
       }
       final pct = (m['pct'] as num?)?.toInt() ?? 0;
       if (!CoursePricing.discounts.contains(pct)) return const CouponResult(error: 'That code is not valid.');
-      if (paid) return const CouponResult(error: 'Coupons work on a new plan. Upgrades are already just the difference.');
+      if (paid) return const CouponResult(error: 'Coupons work on a new plan only.');
       _pct = pct;
       _coupon = (m['code'] as String?) ?? k.toUpperCase();
       await _loadPrices();
@@ -202,23 +244,28 @@ class PlanAccess extends ChangeNotifier {
     }
   }
 
-  /// Buys [to] through Google Play (a new plan, or the upgrade from the
-  /// current one). The plan opens only after the server verifies the
-  /// payment. Returns null when done, or a message.
+  /// Subscribes to [to] through Google Play, taking over the current
+  /// subscription if there is one. The plan opens only after the server
+  /// verifies the payment. Returns null when done, or a message.
   Future<String?> buy(PlanTier to) async {
     final c = client;
     final user = c?.auth.currentUser;
     if (user == null) return 'Sign in first, so the plan stays with your account.';
     final b = billing;
     if (b == null || !_storeReady) return 'Buying works in the Android app from Google Play.';
-    if (!to.atLeast(_tier) || to == _tier) return 'You already have this plan.';
-    final id = pricing.productFor(to, from: _tier, pct: paid ? 0 : _pct);
+    if (to.index <= tier.index) return 'You already have this plan.';
+    final current = until == null ? null : _product;
+    if (current != null && !_owned.contains(current)) {
+      // Buying here would start a second subscription next to the first.
+      return 'Your plan was bought with another Google Play account. Use that account on this phone to upgrade.';
+    }
+    final id = pricing.productFor(to, pct: paid ? 0 : _pct);
     _buying = to;
     _waiting = Completer<bool>();
     notifyListeners();
     try {
       try {
-        await b.buy(id, accountId: user.id);
+        await b.buy(id, accountId: user.id, replaces: current);
       } catch (_) {
         return 'Google Play could not start the purchase. Try again.';
       }
@@ -260,7 +307,8 @@ class PlanAccess extends ChangeNotifier {
           body: {'productId': p.productId, 'purchaseToken': p.token});
       final data = res.data;
       if (data is Map && data['tier'] is num) {
-        await _save(PlanTier.fromLevel((data['tier'] as num).toInt()));
+        if (CoursePricing.tierOf(p.productId) != null) _owned.add(p.productId);
+        await _save(data);
         return true;
       }
     } on FunctionException catch (e) {
@@ -274,18 +322,35 @@ class PlanAccess extends ChangeNotifier {
     return false;
   }
 
+  void _read(Map m) {
+    _tier = PlanTier.fromLevel((m['tier'] as num?)?.toInt());
+    _lasting = PlanTier.fromLevel((m['lasting'] as num?)?.toInt());
+    _until = DateTime.tryParse('${m['until']}')?.toLocal();
+    _renews = m['renews'] == true;
+    _product = m['product'] as String?;
+  }
+
   /// Stores the server's answer, which is the authority.
-  Future<void> _save(PlanTier t) async {
-    if (t == _tier) return;
-    _tier = t;
+  Future<void> _save(Map m) async {
+    _read(m);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_key, t.level);
-    await _loadPrices();
+    await prefs.setString(
+        '$_key.info',
+        jsonEncode({
+          'tier': _tier.level,
+          'lasting': _lasting.level,
+          'until': _until?.toUtc().toIso8601String(),
+          'renews': _renews,
+          'product': _product,
+        }));
     notifyListeners();
   }
 
   @visibleForTesting
-  Future<void> setTierForTest(PlanTier t) => _save(t);
+  Future<void> setPlanForTest(Map m) => _save(m);
+
+  @visibleForTesting
+  Future<void> setTierForTest(PlanTier t) => _save({'tier': t.level, 'lasting': t.level});
 
   @visibleForTesting
   void setCouponForTest(int pct, String code) {
@@ -295,11 +360,12 @@ class PlanAccess extends ChangeNotifier {
 
   /// Forget the device copy (signing out of a different account).
   Future<void> clearLocal() async {
-    _tier = PlanTier.free;
+    _read(const {});
+    _owned.clear();
     _pct = 0;
     _coupon = null;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_key);
+    await prefs.remove('$_key.info');
     notifyListeners();
   }
 

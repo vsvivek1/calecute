@@ -3,14 +3,14 @@
 // purchases.
 //
 // POST { productId, purchaseToken }  (user JWT required)
-//   plan_basic | plan_standard | plan_premium     a plan (₹199 / ₹449 / ₹499)
-//   plan_<tier>_offPP                              the same plan at PP% off; accepted only
-//                                                  from a learner who applied a coupon of that tier
-//   up_basic_standard | up_basic_premium | up_standard_premium
-//                                                  an upgrade, priced at the difference
+//   sub_basic | sub_standard | sub_premium         a plan, paid monthly (₹199 / ₹449 / ₹499).
+//                                                  Offer offPP is PP% off the first month; accepted
+//                                                  only from a learner who applied a coupon of that tier
 //   paper_N, paper_N_offPP                         the old per-paper products (earlier app
 //                                                  versions and restores); a paper buyer has Premium
-// -> { tier: 0-3, papers: number[] }
+// POST { refresh: true }  asks Google again about the learner's subscriptions, so
+//   renewals and cancellations are seen (also from the web).
+// -> { tier: 0-3, lasting, until, renews, product, check, papers: number[] }
 //
 // Secrets: GOOGLE_PLAY_SA_JSON (Play Console service account key JSON).
 // SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are built in.
@@ -19,8 +19,7 @@ import { reportPayment } from "../_shared/calecute.ts";
 
 const PACKAGE = "com.calecutech.energyauditor";
 const PAPER = /^paper_([1-4])(?:_off(10|25|50|75|90|99))?$/;
-const PLAN = /^plan_(basic|standard|premium)(?:_off(10|25|50|75|90|99))?$/;
-const UPGRADE = /^up_(basic|standard)_(standard|premium)$/;
+const SUB = /^sub_(basic|standard|premium)$/;
 const TIER: Record<string, number> = { basic: 1, standard: 2, premium: 3 };
 
 const cors = {
@@ -65,6 +64,75 @@ async function googleToken(sa: { client_email: string; private_key: string }) {
   return (await res.json()).access_token as string;
 }
 
+const API = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}/purchases`;
+
+class Refused extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+// deno-lint-ignore no-explicit-any
+type Admin = any;
+
+/** Reads one subscription from Google and saves its current state. */
+async function syncSubscription(admin: Admin, access: string, userId: string, token: string) {
+  const headers = { Authorization: `Bearer ${access}` };
+  const res = await fetch(`${API}/subscriptionsv2/tokens/${encodeURIComponent(token)}`, { headers });
+  if (!res.ok) throw new Refused("Purchase not found", 400);
+  const p = await res.json();
+  const item = p.lineItems?.[0];
+  const sub = SUB.exec(item?.productId ?? "");
+  const state = String(p.subscriptionState ?? "").replace("SUBSCRIPTION_STATE_", "");
+  if (state.startsWith("PENDING")) throw new Refused("Payment is not complete", 402);
+  if (!sub || !item.expiryTime) throw new Refused("Purchase not found", 400);
+  const account = p.externalAccountIdentifiers?.obfuscatedExternalAccountId;
+  if (account && account !== userId) throw new Refused("This purchase belongs to another account", 409);
+
+  const offer = /^off(10|25|50|75|90|99)$/.exec(item.offerDetails?.offerId ?? "");
+  const pct = offer ? Number(offer[1]) : 0;
+  const orderId: string | null = item.latestSuccessfulOrderId ?? null;
+  const { data: newPayment, error } = await admin.rpc("em_record_subscription", {
+    p_user: userId,
+    p_token: token,
+    p_product: item.productId,
+    p_tier: TIER[sub[1]],
+    p_order: orderId,
+    p_state: state,
+    p_renew: item.autoRenewingPlan?.autoRenewEnabled === true,
+    p_start: p.startTime ?? null,
+    p_expires: item.expiryTime,
+    p_pct: pct,
+    p_linked: p.linkedPurchaseToken ?? null,
+  });
+  // P0001 carries a readable reason (e.g. discount not applied to this account).
+  if (error) {
+    throw new Refused(error.code === "P0001" ? error.message : "Could not save purchase", error.code === "P0001" ? 409 : 500);
+  }
+
+  // Unacknowledged purchases are refunded by Google after 3 days.
+  if (p.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING") {
+    await fetch(`${API}/subscriptions/${item.productId}/tokens/${encodeURIComponent(token)}:acknowledge`, {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: "{}",
+    });
+  }
+
+  // Referral reward for whoever invited this learner, on every month paid.
+  // Renewal order ids end in "..0", "..1". The first charge of an upgrade is
+  // a part-month amount Google does not report here, so it is left out.
+  const renewal = /\.\.\d+$/.test(orderId ?? "");
+  if (newPayment && !p.testPurchase && (renewal || !p.linkedPurchaseToken)) {
+    await reportPayment({
+      userId,
+      orderId,
+      productId: !renewal && pct ? `${item.productId}_off${pct}` : item.productId,
+      paidAt: renewal ? null : p.startTime ?? null,
+    });
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -77,7 +145,7 @@ Deno.serve(async (req) => {
   const { data: { user } } = await userClient.auth.getUser();
   if (!user) return json({ error: "Sign in first" }, 401);
 
-  let body: { productId?: string; purchaseToken?: string };
+  let body: { productId?: string; purchaseToken?: string; refresh?: boolean };
   try {
     body = await req.json();
   } catch {
@@ -85,20 +153,23 @@ Deno.serve(async (req) => {
   }
   const productId = body.productId ?? "";
   const paper = PAPER.exec(productId);
-  const plan = PLAN.exec(productId);
-  const up = UPGRADE.exec(productId);
+  const sub = SUB.exec(productId);
+  const refresh = body.refresh === true;
   const token = body.purchaseToken ?? "";
-  if ((!paper && !plan && !up) || token.length < 10 || token.length > 4096) return json({ error: "Bad request" }, 400);
-  if (up && TIER[up[1]] >= TIER[up[2]]) return json({ error: "Bad request" }, 400);
+  if (!refresh && ((!paper && !sub) || token.length < 10 || token.length > 4096)) return json({ error: "Bad request" }, 400);
 
   const saJson = Deno.env.get("GOOGLE_PLAY_SA_JSON");
   if (!saJson) return json({ error: "Purchases are not set up yet" }, 503);
 
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
+  const planInfo = async () => (await admin.rpc("em_plan_info", { p_user: user.id })).data ?? { tier: 0 };
+
   // A token already recorded for someone else is never moved.
-  const { data: owner } = await admin.rpc("em_play_token_owner", { p_token: token });
-  if (owner && owner !== user.id) return json({ error: "This purchase belongs to another account" }, 409);
+  if (!refresh) {
+    const { data: owner } = await admin.rpc(sub ? "em_sub_token_owner" : "em_play_token_owner", { p_token: token });
+    if (owner && owner !== user.id) return json({ error: "This purchase belongs to another account" }, 409);
+  }
 
   let access: string;
   try {
@@ -106,8 +177,30 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: "Purchases are not set up yet" }, 503);
   }
-  const base = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}` +
-    `/purchases/products/${productId}/tokens/${encodeURIComponent(token)}`;
+
+  if (refresh) {
+    const { data: tokens } = await admin.rpc("em_sub_tokens", { p_user: user.id });
+    for (const t of (tokens ?? []) as string[]) {
+      try {
+        await syncSubscription(admin, access, user.id, t);
+      } catch (e) {
+        console.error("refresh", e instanceof Error ? e.message : e);
+      }
+    }
+    return json({ ...await planInfo(), papers: [] });
+  }
+
+  if (sub) {
+    try {
+      await syncSubscription(admin, access, user.id, token);
+    } catch (e) {
+      if (e instanceof Refused) return json({ error: e.message }, e.status);
+      throw e;
+    }
+    return json({ ...await planInfo(), papers: [] });
+  }
+
+  const base = `${API}/products/${productId}/tokens/${encodeURIComponent(token)}`;
   const res = await fetch(base, { headers: { Authorization: `Bearer ${access}` } });
   if (!res.ok) return json({ error: "Purchase not found" }, 400);
   const p = await res.json();
@@ -117,38 +210,19 @@ Deno.serve(async (req) => {
   }
 
   const time = p.purchaseTimeMillis ? new Date(Number(p.purchaseTimeMillis)).toISOString() : null;
-  const { data: recorded, error } = paper
-    ? await admin.rpc("em_record_play_purchase", {
-      p_user: user.id,
-      p_token: token,
-      p_product: productId,
-      p_section: Number(paper[1]),
-      p_order: p.orderId ?? null,
-      p_time: time,
-      p_pct: paper[2] ? Number(paper[2]) : 0,
-    })
-    : await admin.rpc("em_record_plan_purchase", {
-      p_user: user.id,
-      p_token: token,
-      p_product: productId,
-      p_tier: plan ? TIER[plan[1]] : TIER[up![2]],
-      p_from: up ? TIER[up[1]] : 0,
-      p_order: p.orderId ?? null,
-      p_time: time,
-      p_pct: plan && plan[2] ? Number(plan[2]) : 0,
-    });
+  const { data: recorded, error } = await admin.rpc("em_record_play_purchase", {
+    p_user: user.id,
+    p_token: token,
+    p_product: productId,
+    p_section: Number(paper![1]),
+    p_order: p.orderId ?? null,
+    p_time: time,
+    p_pct: paper![2] ? Number(paper![2]) : 0,
+  });
   if (error) {
     // P0001 carries a readable reason (e.g. discount not applied to this account).
     return json({ error: error.code === "P0001" ? error.message : "Could not save purchase" }, error.code === "P0001" ? 409 : 500);
   }
-  // A paper purchase returns the papers (older app versions read them);
-  // every purchase returns the plan.
-  const papers = paper ? (recorded as number[] | null) ?? [] : [];
-  const { data: tier } = paper ? await admin.rpc("em_plan_of", { p_user: user.id }) : { data: recorded };
-
-  // Referral reward for whoever invited this learner (10%, paid monthly).
-  if (!paper) await reportPayment({ userId: user.id, orderId: p.orderId ?? null, productId, paidAt: time });
-
   // Unacknowledged purchases are refunded by Google after 3 days.
   if (p.acknowledgementState === 0) {
     await fetch(`${base}:acknowledge`, {
@@ -158,5 +232,6 @@ Deno.serve(async (req) => {
     });
   }
 
-  return json({ tier: tier ?? 0, papers });
+  // Older app versions read the papers; every version reads the plan.
+  return json({ ...await planInfo(), papers: (recorded as number[] | null) ?? [] });
 });

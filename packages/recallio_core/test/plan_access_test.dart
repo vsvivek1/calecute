@@ -7,9 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 const pricing = CoursePricing(
   freeCardsPerSection: 20,
   prices: {PlanTier.basic: 199, PlanTier.standard: 449, PlanTier.premium: 499},
-  myPlanRpc: 'em_my_plan',
+  myPlanRpc: 'em_my_plan_info',
   applyCouponRpc: 'em_apply_coupon',
   verifyFunction: 'em-play-verify',
+  androidPackage: 'com.example.app',
 );
 
 List<CourseCard> _cards() => [
@@ -49,42 +50,65 @@ void main() {
     expect(PlanFeature.modelTests.openIn(PlanTier.standard), isTrue);
   });
 
-  test('products, upgrade prices and coupon prices', () {
-    expect(pricing.productFor(PlanTier.premium), 'plan_premium');
-    expect(pricing.productFor(PlanTier.basic, pct: 50), 'plan_basic_off50');
-    expect(pricing.productFor(PlanTier.premium, from: PlanTier.standard), 'up_standard_premium');
-    expect(pricing.productFor(PlanTier.premium, from: PlanTier.basic, pct: 50), 'up_basic_premium');
-    expect(CoursePricing.tierOf('plan_standard_off25'), PlanTier.standard);
-    expect(CoursePricing.tierOf('up_basic_premium'), PlanTier.premium);
+  test('monthly products and coupon prices', () {
+    expect(pricing.productFor(PlanTier.premium), 'sub_premium');
+    expect(pricing.productFor(PlanTier.basic, pct: 50), 'sub_basic:off50');
+    expect(pricing.products, {'sub_basic', 'sub_standard', 'sub_premium'});
+    expect(CoursePricing.tierOf('sub_standard'), PlanTier.standard);
+    expect(CoursePricing.tierOf('sub_standard:off25'), PlanTier.standard);
+    expect(CoursePricing.tierOf('plan_basic'), isNull);
     expect(CoursePricing.tierOf('paper_1'), isNull);
-    expect(pricing.upgradePrice(PlanTier.basic, PlanTier.standard), 250);
-    expect(pricing.upgradePrice(PlanTier.basic, PlanTier.premium), 300);
-    expect(pricing.upgradePrice(PlanTier.standard, PlanTier.premium), 50);
     expect(pricing.discounted(499, 10), 449);
+    expect(pricing.manageUri('sub_basic').toString(),
+        'https://play.google.com/store/account/subscriptions?sku=sub_basic&package=com.example.app');
     expect(CoursePricing.format('₹', 1499), '₹1,499');
   });
 
-  test('the learner sees their own price for each plan', () async {
+  test('every plan shows its monthly price; a coupon changes the first month only', () async {
     final a = PlanAccess(pricing: pricing, client: null, storageKey: 't');
     await a.start();
     expect(a.tier, PlanTier.free);
     expect(a.offers, CoursePricing.paid);
-    expect(a.payPrice(PlanTier.premium), '₹499');
+    expect(a.firstPrice(PlanTier.premium), '₹499');
     a.setCouponForTest(50, 'HALF');
-    expect(a.payPrice(PlanTier.basic), '₹100');
-    a.removeCoupon();
+    expect(a.firstPrice(PlanTier.basic), '₹100');
+    expect(a.listPrice(PlanTier.basic), '₹199');
 
     await a.setTierForTest(PlanTier.basic);
     expect(a.offers, [PlanTier.standard, PlanTier.premium]);
-    expect(a.payPrice(PlanTier.standard), '₹250');
-    expect(a.payPrice(PlanTier.premium), '₹300');
-    expect(a.listPrice(PlanTier.premium), '₹499');
+    expect(a.firstPrice(PlanTier.standard), '₹449', reason: 'coupons are for new plans');
     expect(await a.buy(PlanTier.premium), contains('Sign in'));
+  });
 
-    // The plan survives a restart on the device.
+  test('a subscription survives a restart and closes when payment stops', () async {
+    Map plan(Duration left) => {
+          'tier': 3,
+          'lasting': 0,
+          'until': DateTime.now().add(left).toUtc().toIso8601String(),
+          'renews': true,
+          'product': 'sub_premium',
+        };
+    final a = PlanAccess(pricing: pricing, client: null, storageKey: 't');
+    await a.setPlanForTest(plan(const Duration(days: 20)));
+
     final b = PlanAccess(pricing: pricing, client: null, storageKey: 't');
     await b.start();
-    expect(b.tier, PlanTier.basic);
+    expect(b.tier, PlanTier.premium);
+    expect(b.renews, isTrue);
+    expect(b.until, isNotNull);
+    expect(b.manageUri!.queryParameters['sku'], 'sub_premium');
+
+    // Offline just after the date: still open for the grace days.
+    await b.setPlanForTest(plan(const Duration(days: -2)));
+    expect(b.tier, PlanTier.premium);
+    await b.setPlanForTest(plan(const Duration(days: -4)));
+    expect(b.tier, PlanTier.free);
+    expect(b.until, isNull);
+    expect(b.offers, CoursePricing.paid);
+
+    // An opening code has no end date.
+    await b.setPlanForTest({...plan(const Duration(days: -4)), 'lasting': 2});
+    expect(b.tier, PlanTier.standard);
   });
 
   group('practice', () {
