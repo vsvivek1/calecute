@@ -5,7 +5,7 @@ import '../model/card.dart';
 import '../study/study_controller.dart';
 import 'strings.dart';
 
-/// Premium: ask AI about the card on screen. The question goes to the
+/// Full course: ask AI about the card on screen. The question goes to the
 /// course's Edge Function (the AI key never lives in the app), which checks
 /// the plan and a daily limit. Every answer has a Report button.
 Future<void> showDoubtSheet(BuildContext context, StudyController c, CourseCard card) {

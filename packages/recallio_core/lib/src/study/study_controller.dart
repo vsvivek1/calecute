@@ -3,8 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
-import '../access/plan_access.dart';
-import '../access/plans.dart';
+import '../access/course_access.dart';
 import '../alerts/alert_service.dart';
 import '../data/local_store.dart';
 import '../data/sync_service.dart';
@@ -77,7 +76,7 @@ class StudyController extends ChangeNotifier {
   final LocalStore store;
   final SyncService? sync;
   final AlertService? alerts;
-  final PlanAccess? access;
+  final CourseAccess? access;
   final SchedulerService scheduler;
   final DateTime Function() clock;
   late final Planner planner;
@@ -191,20 +190,19 @@ class StudyController extends ChangeNotifier {
       doneToday: d.done,
       planStart: store.planStart,
       finishBy: finishBy,
-      revision: has(PlanFeature.revision),
-      cram: has(PlanFeature.cram),
+      revision: unlocked,
+      cram: unlocked,
     );
   }
 
-  /// The learner's plan; a course without pricing is fully open.
-  PlanTier get tier => access == null || config.pricing == null ? PlanTier.premium : access!.tier;
-  bool has(PlanFeature f) => f.openIn(tier);
+  /// True when everything is open; a course without pricing always is.
+  bool get unlocked => access == null || config.pricing == null || access!.unlocked;
 
-  /// Every card on a paid plan; before buying, each paper's first free
+  /// Every card once the course is bought; before that, each paper's first free
   /// cards only (in chapter order, no topic summaries).
   List<CourseCard> _accessible(List<CourseCard> cards) {
     final pr = config.pricing;
-    if (pr == null || has(PlanFeature.allCards)) return cards;
+    if (pr == null || unlocked) return cards;
     final used = <int, int>{};
     return [
       for (final c in cards)
@@ -213,7 +211,7 @@ class StudyController extends ChangeNotifier {
   }
 
   /// True while the learner studies only the free cards.
-  bool get onFreeCards => config.pricing != null && !has(PlanFeature.allCards);
+  bool get onFreeCards => config.pricing != null && !unlocked;
 
   /// Free cards of a paper not yet started (on the free cards only).
   int freeLeft(int section) => _enrolled
@@ -329,7 +327,7 @@ class StudyController extends ChangeNotifier {
 
   /// A day quiz on today's cards, once a day.
   Quiz? get dayQuiz {
-    if (!has(PlanFeature.dayQuiz) || practice.dayQuizOn == _todayKey) return null;
+    if (!unlocked || practice.dayQuizOn == _todayKey) return null;
     final byId = {for (final c in _enrolled) c.id: c};
     final todays = [for (final id in today.ratedIds) ?byId[id]];
     return quizzes.dayQuiz(studiedToday: todays, pool: _enrolled, seed: _seed);
@@ -341,7 +339,7 @@ class StudyController extends ChangeNotifier {
   /// The paper due for a model test: at most one a week, the paper tested
   /// least often first, once the learner has studied a fair part of it.
   int? get modelTestPaper {
-    if (!has(PlanFeature.modelTests)) return null;
+    if (!unlocked) return null;
     final tests = practice.tests;
     if (tests.isNotEmpty && clock().difference(tests.last.at.toLocal()).inDays < modelTestEvery) return null;
     final seen = _studied;
@@ -370,7 +368,7 @@ class StudyController extends ChangeNotifier {
 
   /// Today's part of the next unfinished past paper (one part a day).
   ({PastPaperSet set, int from, List<CourseCard> cards})? get pastPaperPart {
-    if (!has(PlanFeature.pastPapers) || practice.pastOn == _todayKey) return null;
+    if (!unlocked || practice.pastOn == _todayKey) return null;
     final byId = {for (final c in _enrolled) c.id: c};
     for (final p in pastPapers) {
       final done = practice.pastDone[p.key] ?? 0;
@@ -413,7 +411,7 @@ class StudyController extends ChangeNotifier {
 
   /// Re-studies up to ten mistakes as a sitting (outside the quota).
   Future<void> startMistakes() async {
-    if (store.sitting != null || !has(PlanFeature.mistakes)) return;
+    if (store.sitting != null || !unlocked) return;
     final items = [for (final id in mistakes.take(SittingBuilder.maxSlots)) SittingItem(id, ReviewMode.recall)];
     if (items.isEmpty) return;
     store.sitting = SavedSitting(items: items, bonus: true, kind: 'mistakes');

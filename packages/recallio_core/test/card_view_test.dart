@@ -47,8 +47,8 @@ void main() {
     expect(rated, StudyRating.understood);
   });
 
-  testWidgets('without step-by-step, a numerical shows its answer and what Premium adds', (tester) async {
-    var plansOpened = false;
+  testWidgets('without step-by-step, a numerical shows its answer and what the full course adds', (tester) async {
+    var courseOpened = false;
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: StudyCardView(
@@ -61,7 +61,7 @@ void main() {
           onScreen: (_, _) {},
           onRate: (_, _) {},
           stepByStep: false,
-          onLockedSteps: () => plansOpened = true,
+          onLockedSteps: () => courseOpened = true,
         ),
       ),
     ));
@@ -71,8 +71,8 @@ void main() {
     await tester.pump();
     expect(find.text('Heat output'), findsNothing);
     expect(find.text('82%'), findsOneWidget);
-    expect(find.textContaining('Premium shows every step'), findsOneWidget);
-    await tester.tap(find.text('See plans'));
-    expect(plansOpened, isTrue);
+    expect(find.textContaining('The full course shows every step'), findsOneWidget);
+    await tester.tap(find.text("See what's inside"));
+    expect(courseOpened, isTrue);
   });
 }

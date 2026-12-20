@@ -2,16 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../access/plans.dart';
 import '../data/auth.dart';
 import '../engine/quiz.dart';
 import '../model/card.dart';
 import '../study/study_controller.dart';
 import 'strings.dart';
-import 'unlock.dart';
 
 /// Cards for the home view once today's quota is complete: day quiz, model
-/// test, past paper, mistakes, and one note on what the next plan adds.
+/// test, past paper and mistakes.
 List<Widget> practiceCards(BuildContext context, StudyController c, AuthGateway? auth) {
   final t = T.of(context);
   if (c.config.pricing == null && c.access == null) return const [];
@@ -60,7 +58,7 @@ List<Widget> practiceCards(BuildContext context, StudyController c, AuthGateway?
   }
 
   final mistakes = c.mistakes;
-  if (c.has(PlanFeature.mistakes) && mistakes.isNotEmpty) {
+  if (c.unlocked && mistakes.isNotEmpty) {
     out.add(_PracticeCard(
       icon: Icons.build_circle_outlined,
       title: t.mistakesTitle(mistakes.length),
@@ -70,15 +68,6 @@ List<Widget> practiceCards(BuildContext context, StudyController c, AuthGateway?
     ));
   }
 
-  // Paid plans below Premium see, once, what the next plan adds.
-  if (c.access != null && c.tier != PlanTier.free && c.tier != PlanTier.premium) {
-    final next = PlanTier.values[c.tier.index + 1];
-    out.add(LockedFeatureCard(
-      controller: c,
-      auth: auth,
-      text: '${t.upsellTitle(next)}: ${[for (final f in PlanFeature.addedBy(next)) t.featureName(f)].join(' · ')}',
-    ));
-  }
   return out;
 }
 

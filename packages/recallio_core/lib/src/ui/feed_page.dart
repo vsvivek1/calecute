@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../access/plans.dart';
 import '../data/auth.dart';
 import '../engine/planner.dart';
 import '../engine/report.dart';
@@ -137,13 +136,13 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                                     initialElapsed: sitting.elapsed,
                                     onScreen: c.saveScreen,
                                     onRate: c.rate,
-                                    stepByStep: c.has(PlanFeature.stepByStep),
-                                    onLockedSteps: () => showPlansSheet(context, c, widget.auth),
+                                    stepByStep: c.unlocked,
+                                    onLockedSteps: () => showCourseSheet(context, c, widget.auth),
                                     onAsk: c.config.pricing?.aiFunction == null
                                         ? null
-                                        : () => c.has(PlanFeature.aiHelp)
+                                        : () => c.unlocked
                                             ? showDoubtSheet(context, c, card)
-                                            : showPlansSheet(context, c, widget.auth),
+                                            : showCourseSheet(context, c, widget.auth),
                                   )
                                 : _HomeView(key: ValueKey(c.home), controller: c, auth: widget.auth),
                           ),
@@ -212,7 +211,7 @@ class _HomeView extends StatelessWidget {
     ];
     final banners = <Widget>[
       if (c.reportDue)
-        c.has(PlanFeature.reports)
+        c.unlocked
             ? _ReportCard(controller: c)
             : LockedFeatureCard(controller: c, text: t.reportLocked, auth: auth),
       if (runningOut.isNotEmpty) UnlockCard(controller: c, section: runningOut.first, auth: auth),

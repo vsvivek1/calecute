@@ -1,5 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recallio_core/recallio_core.dart';
+import 'package:recallio_core/src/ui/unlock.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 CourseConfig _config(DateTime exam) => CourseConfig(
@@ -126,13 +128,13 @@ void main() {
     expect(c.bonusOpenNow, isTrue);
   });
 
-  test('before a plan only the free cards are offered; Basic opens every card', () async {
+  test('before buying only the free cards are offered; buying opens every card', () async {
     final store = await LocalStore.open('test');
-    final access = PlanAccess(
+    final access = CourseAccess(
       pricing: const CoursePricing(
         freeCardsPerSection: 5,
-        prices: {PlanTier.basic: 199, PlanTier.standard: 449, PlanTier.premium: 499},
-        myPlanRpc: 'a',
+        price: 999,
+        myCourseRpc: 'a',
         applyCouponRpc: 'b',
         verifyFunction: 'c',
       ),
@@ -186,12 +188,10 @@ void main() {
     expect(seen.every((id) => ['p1-0', 'p1-1', 'p1-2', 'p1-3', 'p1-4'].contains(id)), isTrue);
     expect(c.freeLeft(1), 0);
 
-    await access.setTierForTest(PlanTier.basic);
+    expect(c.unlocked, isFalse);
+    await access.setUnlockedForTest(true);
     expect(c.onFreeCards, isFalse);
     expect(c.freeLeft(1), greaterThan(40));
-    expect(c.has(PlanFeature.dayQuiz), isTrue);
-    expect(c.has(PlanFeature.modelTests), isFalse);
-    expect(c.has(PlanFeature.stepByStep), isFalse);
   });
 
   test('every learner starts on a 100-day plan and can stretch it', () async {
@@ -220,13 +220,13 @@ void main() {
     expect(c.finishBy, isNull);
   });
 
-  test('plans gate revision, cram, the day quiz and the mistakes list', () async {
+  test('the full course opens cram, the day quiz and mistakes, and outlasts the exam date', () async {
     final store = await LocalStore.open('test');
-    final access = PlanAccess(
+    final access = CourseAccess(
       pricing: const CoursePricing(
         freeCardsPerSection: 5,
-        prices: {PlanTier.basic: 199, PlanTier.standard: 449, PlanTier.premium: 499},
-        myPlanRpc: 'a',
+        price: 999,
+        myCourseRpc: 'a',
         applyCouponRpc: 'b',
         verifyFunction: 'c',
       ),
@@ -234,7 +234,6 @@ void main() {
       storageKey: 'test',
     );
     await access.start();
-    await access.setTierForTest(PlanTier.basic);
     final base = _config(DateTime(2026, 11, 3));
     final config = CourseConfig(
       id: base.id,
@@ -255,15 +254,15 @@ void main() {
     await c.start();
     await c.finishOnboarding(LearnerSettings(sections: [1]));
 
-    // Two days before the exam: cram only on Premium, revision on Standard.
+    // Two days before the exam: cram only with the full course.
     expect(c.plan.mode, DayMode.normal);
-    await access.setTierForTest(PlanTier.standard);
-    expect(c.plan.mode, DayMode.revision);
-    await access.setTierForTest(PlanTier.premium);
+    await access.setUnlockedForTest(true);
     expect(c.plan.mode, DayMode.cram);
 
-    // Back to Basic with a later exam: study, then the day quiz opens.
-    await access.setTierForTest(PlanTier.basic);
+    // The exam passes: the course stays open, and a new date restarts study.
+    now = DateTime(2026, 11, 10, 9);
+    c.resume();
+    expect(c.unlocked, isTrue);
     await c.updateSettings((x) => x.examDate = DateTime(2027, 3, 1));
     await c.reschedule(5);
     expect(c.plan.mode, DayMode.normal);
@@ -278,19 +277,45 @@ void main() {
     final quiz = c.dayQuiz;
     expect(quiz, isNotNull);
     expect(c.mistakes, isNotEmpty);
-    expect(c.has(PlanFeature.mistakes), isFalse);
 
     // Every answer wrong: all join the mistakes list; the quiz is done today.
     await c.finishQuiz(quiz!, List.filled(quiz.questions.length, -1));
     expect(c.dayQuiz, isNull);
     expect(c.mistakes.length, greaterThanOrEqualTo(quiz.questions.length));
 
-    // Standard can fix them; Understood takes a card off the list.
-    await access.setTierForTest(PlanTier.standard);
+    // Understood takes a card off the list.
     final before = c.mistakes.length;
     await c.startMistakes();
     expect(c.sitting!.fixMistakes, isTrue);
     await c.rate(StudyRating.understood, 10);
     expect(c.mistakes.length, before - 1);
+  });
+
+  testWidgets('the course sheet shows one price and fits a small phone', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = await LocalStore.open('test');
+    final access = CourseAccess(
+      pricing: const CoursePricing(
+        freeCardsPerSection: 5,
+        price: 999,
+        myCourseRpc: 'a',
+        applyCouponRpc: 'b',
+        verifyFunction: 'c',
+      ),
+      client: null,
+      storageKey: 'test',
+    );
+    final c = StudyController(
+        config: _config(DateTime(2027, 9, 24)), library: CourseLibrary(_cards()), store: store, access: access, clock: () => now);
+    for (final lang in ['en', 'ml']) {
+      await tester.pumpWidget(MaterialApp(
+        home: TScope(t: T(lang), child: Scaffold(body: CourseView(controller: c))),
+      ));
+      await tester.scrollUntilVisible(find.text('₹999'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.text('₹999'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 }

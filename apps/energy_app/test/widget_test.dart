@@ -1,6 +1,5 @@
 import 'package:energy_manager/config.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:recallio_core/recallio_core.dart';
 
 void main() {
   test('course has four papers and an exam date', () {
@@ -8,13 +7,10 @@ void main() {
     expect(energyCourse.exam.date.year, greaterThanOrEqualTo(2027));
   });
 
-  test('three plans at the agreed prices, Premium marked best value', () {
+  test('one price opens the course', () {
     final p = energyCourse.pricing!;
-    expect(p.priceOf(PlanTier.basic), 199);
-    expect(p.priceOf(PlanTier.standard), 449);
-    expect(p.priceOf(PlanTier.premium), 499);
-    expect(p.bestValue, PlanTier.premium);
-    expect(p.upgradePrice(PlanTier.standard, PlanTier.premium), 50);
+    expect(p.price, 999);
+    expect(p.freeCardsPerSection, 20);
     expect(p.aiFunction, 'em-ai-help');
   });
 }

@@ -1,9 +1,9 @@
-// AI doubt help for the Energy Auditor app (Premium plan).
+// AI doubt help for the Energy Auditor app (full course).
 // The learner asks about the card on screen; the Anthropic key stays here.
 //
 // POST (user JWT required)
 //   { cardId, topic, prompt, answer, explain, steps[], question, lang }
-//     -> { answer, id }       checks Premium and the daily limit first
+//     -> { answer, id }       checks the course and the daily limit first
 //   { report: id }            -> { ok: true }  flags an answer for review
 //
 // Secrets: ANTHROPIC_API_KEY.

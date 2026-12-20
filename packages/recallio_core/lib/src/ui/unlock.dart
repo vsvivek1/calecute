@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../access/plan_access.dart';
-import '../access/plans.dart';
+import '../access/course_access.dart';
+import '../access/pricing.dart';
 import '../data/auth.dart';
 import '../study/study_controller.dart';
 import 'strings.dart';
@@ -35,9 +35,9 @@ class UnlockCard extends StatelessWidget {
           Text(t.unlockBody(pr.freeCardsPerSection), style: const TextStyle(height: 1.4)),
           const SizedBox(height: 12),
           FilledButton.icon(
-            onPressed: () => showPlansSheet(context, c, auth),
+            onPressed: () => showCourseSheet(context, c, auth),
             icon: const Icon(Icons.lock_open),
-            label: Text(t.seePlansFrom(CoursePricing.format(pr.currency, pr.priceOf(PlanTier.basic)))),
+            label: Text(t.getCourse(c.access?.payPrice ?? CoursePricing.format(pr.currency, pr.price))),
           ),
         ]),
       ),
@@ -45,7 +45,7 @@ class UnlockCard extends StatelessWidget {
   }
 }
 
-/// A small card for a feature the learner's plan does not include yet.
+/// A small card for a feature that opens with the full course.
 class LockedFeatureCard extends StatelessWidget {
   const LockedFeatureCard({super.key, required this.controller, required this.text, this.auth});
   final StudyController controller;
@@ -63,15 +63,15 @@ class LockedFeatureCard extends StatelessWidget {
         Icon(Icons.lock_outline, color: s.onSurfaceVariant),
         const SizedBox(width: 10),
         Expanded(child: Text(text, style: TextStyle(color: s.onSurfaceVariant, height: 1.35))),
-        TextButton(onPressed: () => showPlansSheet(context, controller, auth), child: Text(t.seePlans)),
+        TextButton(onPressed: () => showCourseSheet(context, controller, auth), child: Text(t.seeCourse)),
       ]),
     );
   }
 }
 
-/// The three plans, with the learner's own price for each, a coupon field
-/// for a new plan, and Google Play checkout.
-Future<void> showPlansSheet(BuildContext context, StudyController controller, AuthGateway? auth) {
+/// What the full course opens, its price, a coupon field and Google Play
+/// checkout.
+Future<void> showCourseSheet(BuildContext context, StudyController controller, AuthGateway? auth) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -82,23 +82,23 @@ Future<void> showPlansSheet(BuildContext context, StudyController controller, Au
         expand: false,
         initialChildSize: 0.9,
         maxChildSize: 0.95,
-        builder: (context, scroll) => PlansView(controller: controller, auth: auth, scroll: scroll),
+        builder: (context, scroll) => CourseView(controller: controller, auth: auth, scroll: scroll),
       ),
     ),
   );
 }
 
-class PlansView extends StatefulWidget {
-  const PlansView({super.key, required this.controller, this.auth, this.scroll});
+class CourseView extends StatefulWidget {
+  const CourseView({super.key, required this.controller, this.auth, this.scroll});
   final StudyController controller;
   final AuthGateway? auth;
   final ScrollController? scroll;
 
   @override
-  State<PlansView> createState() => _PlansViewState();
+  State<CourseView> createState() => _CourseViewState();
 }
 
-class _PlansViewState extends State<PlansView> {
+class _CourseViewState extends State<CourseView> {
   final _code = TextEditingController();
   String? _codeError;
   bool _applying = false;
@@ -114,7 +114,7 @@ class _PlansViewState extends State<PlansView> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  Future<void> _apply(PlanAccess a) async {
+  Future<void> _apply(CourseAccess a) async {
     final t = T.of(context);
     setState(() {
       _applying = true;
@@ -134,8 +134,8 @@ class _PlansViewState extends State<PlansView> {
     }
   }
 
-  Future<void> _buy(PlanAccess a, PlanTier p) async {
-    final msg = await a.buy(p);
+  Future<void> _buy(CourseAccess a) async {
+    final msg = await a.buy();
     if (!mounted) return;
     if (msg == null) {
       _snack(a.takeMessage() ?? 'Done');
@@ -153,32 +153,50 @@ class _PlansViewState extends State<PlansView> {
     return ListenableBuilder(
       listenable: a,
       builder: (context, _) {
-        final busy = a.buying != null || _applying;
+        final busy = a.buying || _applying;
         final theme = Theme.of(context);
+        final s = theme.colorScheme;
         return SafeArea(
           child: ListView(
             controller: widget.scroll,
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
             children: [
-              Text(t.plansTitle, style: theme.textTheme.headlineSmall!.copyWith(fontWeight: FontWeight.w700)),
+              Text(t.fullCourse, style: theme.textTheme.headlineSmall!.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
-              Text(t.plansNote, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-              if (a.paid) ...[
-                const SizedBox(height: 4),
-                Text(t.upgradeNote, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-              ],
+              Text(t.fullCourseNote, style: TextStyle(color: s.onSurfaceVariant)),
               const SizedBox(height: 16),
-              for (final p in CoursePricing.paid)
+              for (final f in t.courseFeatures)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _PlanCard(
-                    plan: p,
-                    access: a,
-                    perMonth: a.payPerMonth(p, now: widget.controller.clock(), exam: widget.controller.examDate),
-                    busy: busy,
-                    onBuy: a.signedIn && a.canBuy ? () => _buy(a, p) : null,
-                  ),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.check_circle, size: 20, color: s.primary),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(f, style: const TextStyle(height: 1.3))),
+                  ]),
                 ),
+              const SizedBox(height: 12),
+              if (a.unlocked)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Chip(avatar: const Icon(Icons.verified, size: 18), label: Text(t.courseOpen)),
+                )
+              else ...[
+                Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+                  Text(a.payPrice, style: theme.textTheme.headlineMedium!.copyWith(fontWeight: FontWeight.w800)),
+                  if (a.discountPct > 0)
+                    Text(a.listPrice, style: const TextStyle(decoration: TextDecoration.lineThrough)),
+                ]),
+                Text(t.payOnce, style: TextStyle(color: s.onSurfaceVariant)),
+                const SizedBox(height: 12),
+                if (a.signedIn && a.canBuy) ...[
+                  FilledButton(
+                    onPressed: busy ? null : () => _buy(a),
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                    child: Text(a.buying ? t.working : t.getCourse(a.payPrice)),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              ],
               if (!a.signedIn) ...[
                 Text(t.signInToUnlock),
                 const SizedBox(height: 8),
@@ -189,7 +207,7 @@ class _PlansViewState extends State<PlansView> {
                 Text(t.buyOnAndroid),
                 const SizedBox(height: 12),
               ],
-              if (a.signedIn && !a.paid) ...[
+              if (a.signedIn && !a.unlocked) ...[
                 if (a.coupon != null)
                   Row(children: [
                     const Icon(Icons.local_offer_outlined, size: 20),
@@ -219,7 +237,7 @@ class _PlansViewState extends State<PlansView> {
                     ),
                   ]),
               ],
-              if (a.canBuy) ...[
+              if (a.canBuy && !a.unlocked) ...[
                 const SizedBox(height: 12),
                 Text(t.checkoutNote, style: theme.textTheme.bodySmall),
               ],
@@ -231,100 +249,9 @@ class _PlansViewState extends State<PlansView> {
   }
 }
 
-class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.plan, required this.access, required this.busy, required this.onBuy, this.perMonth});
-  final PlanTier plan;
-  final PlanAccess access;
-  final bool busy;
-  final VoidCallback? onBuy;
-  final String? perMonth;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = T.of(context);
-    final s = Theme.of(context).colorScheme;
-    final pr = access.pricing;
-    final best = plan == pr.bestValue;
-    final current = access.tier == plan;
-    final below = access.tier.index > plan.index;
-    final canBuy = plan.index > access.tier.index;
-    final list = access.listPrice(plan);
-    final pay = access.payPrice(plan);
-    final prev = PlanTier.values[plan.index - 1];
-    final gap = pr.priceOf(plan) - pr.priceOf(prev);
-    return Container(
-      decoration: BoxDecoration(
-        color: best ? s.primaryContainer.withValues(alpha: 0.55) : s.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: best ? s.primary : s.outlineVariant, width: best ? 2 : 1),
-      ),
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Text(t.planName(plan), style: Theme.of(context).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w800)),
-          const SizedBox(width: 8),
-          if (best)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(color: s.primary, borderRadius: BorderRadius.circular(20)),
-              child: Text(t.bestValue, style: TextStyle(color: s.onPrimary, fontSize: 12.5, fontWeight: FontWeight.w700)),
-            ),
-          const Spacer(),
-          if (canBuy && pay != list) ...[
-            Text(list, style: const TextStyle(decoration: TextDecoration.lineThrough)),
-            const SizedBox(width: 6),
-          ],
-          Text(canBuy ? pay : list, style: Theme.of(context).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w800)),
-        ]),
-        if (canBuy) ...[
-          const SizedBox(height: 2),
-          Text(t.payOnce(perMonth), style: TextStyle(color: s.onSurfaceVariant)),
-        ],
-        if (best && prev != PlanTier.free && gap > 0) ...[
-          const SizedBox(height: 2),
-          Text(t.onlyMore(CoursePricing.format(pr.currency, gap), prev),
-              style: TextStyle(color: s.primary, fontWeight: FontWeight.w600)),
-        ],
-        const SizedBox(height: 10),
-        if (prev != PlanTier.free)
-          Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(t.planIncludes(prev), style: TextStyle(color: s.onSurfaceVariant))),
-        for (final f in PlanFeature.addedBy(plan))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(Icons.check_circle, size: 20, color: s.primary),
-              const SizedBox(width: 8),
-              Expanded(child: Text(t.featureName(f), style: const TextStyle(height: 1.3))),
-            ]),
-          ),
-        const SizedBox(height: 8),
-        if (current || below)
-          Chip(avatar: const Icon(Icons.verified, size: 18), label: Text(current ? t.planCurrent : t.inPlan(access.tier)))
-        else
-          SizedBox(
-            width: double.infinity,
-            child: best
-                ? FilledButton(
-                    onPressed: busy ? null : onBuy,
-                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-                    child: Text(access.buying == plan ? t.working : _label(t)),
-                  )
-                : FilledButton.tonal(
-                    onPressed: busy ? null : onBuy,
-                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
-                    child: Text(access.buying == plan ? t.working : _label(t)),
-                  ),
-          ),
-      ]),
-    );
-  }
-
-  String _label(T t) => access.paid ? t.upgradeTo(plan, access.payPrice(plan)) : t.getPlan(plan, access.payPrice(plan));
-}
-
-/// Profile-sheet section: the learner's plan and a way to see or upgrade it.
-class PlanSection extends StatelessWidget {
-  const PlanSection({super.key, required this.controller, this.auth});
+/// Profile-sheet section: whether the course is open, and a way to buy it.
+class FullCourseSection extends StatelessWidget {
+  const FullCourseSection({super.key, required this.controller, this.auth});
   final StudyController controller;
   final AuthGateway? auth;
 
@@ -336,17 +263,17 @@ class PlanSection extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Expanded(
-          child: Text(a.paid ? t.planName(a.tier) : t.freeCards(c.config.pricing!.freeCardsPerSection),
+          child: Text(a.unlocked ? t.courseOpen : t.freeCards(c.config.pricing!.freeCardsPerSection),
               style: const TextStyle(fontWeight: FontWeight.w600)),
         ),
-        if (a.paid) const Icon(Icons.verified),
+        if (a.unlocked) const Icon(Icons.verified),
       ]),
-      if (a.tier != PlanTier.premium) ...[
+      if (!a.unlocked) ...[
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
-          onPressed: () => showPlansSheet(context, c, auth),
-          icon: const Icon(Icons.workspace_premium_outlined),
-          label: Text(t.seePlans),
+          onPressed: () => showCourseSheet(context, c, auth),
+          icon: const Icon(Icons.lock_open),
+          label: Text(t.getCourse(a.payPrice)),
         ),
       ],
     ]);

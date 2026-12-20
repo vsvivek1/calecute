@@ -3,14 +3,13 @@
 // purchases.
 //
 // POST { productId, purchaseToken }  (user JWT required)
-//   plan_basic | plan_standard | plan_premium     a plan (₹199 / ₹449 / ₹499)
-//   plan_<tier>_offPP                              the same plan at PP% off; accepted only
-//                                                  from a learner who applied a coupon of that tier
-//   up_basic_standard | up_basic_premium | up_standard_premium
-//                                                  an upgrade, priced at the difference
-//   paper_N, paper_N_offPP                         the old per-paper products (earlier app
-//                                                  versions and restores); a paper buyer has Premium
-// -> { tier: 0-3, papers: number[] }
+//   full_course                 everything, ₹999 once, no end date
+//   full_course_offPP           the same at PP% off; accepted only from a
+//                               learner who applied a coupon of that tier
+//   paper_N, paper_N_offPP      the old per-paper products (earlier app
+//                               versions and restores); a paper buyer has the
+//                               full course
+// -> { unlocked: boolean, papers: number[] }
 //
 // Secrets: GOOGLE_PLAY_SA_JSON (Play Console service account key JSON).
 // SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are built in.
@@ -19,9 +18,7 @@ import { reportPayment } from "../_shared/calecute.ts";
 
 const PACKAGE = "com.calecutech.energyauditor";
 const PAPER = /^paper_([1-4])(?:_off(10|25|50|75|90|99))?$/;
-const PLAN = /^plan_(basic|standard|premium)(?:_off(10|25|50|75|90|99))?$/;
-const UPGRADE = /^up_(basic|standard)_(standard|premium)$/;
-const TIER: Record<string, number> = { basic: 1, standard: 2, premium: 3 };
+const COURSE = /^full_course(?:_off(10|25|50|75|90|99))?$/;
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -85,11 +82,9 @@ Deno.serve(async (req) => {
   }
   const productId = body.productId ?? "";
   const paper = PAPER.exec(productId);
-  const plan = PLAN.exec(productId);
-  const up = UPGRADE.exec(productId);
+  const course = COURSE.exec(productId);
   const token = body.purchaseToken ?? "";
-  if ((!paper && !plan && !up) || token.length < 10 || token.length > 4096) return json({ error: "Bad request" }, 400);
-  if (up && TIER[up[1]] >= TIER[up[2]]) return json({ error: "Bad request" }, 400);
+  if ((!paper && !course) || token.length < 10 || token.length > 4096) return json({ error: "Bad request" }, 400);
 
   const saJson = Deno.env.get("GOOGLE_PLAY_SA_JSON");
   if (!saJson) return json({ error: "Purchases are not set up yet" }, 503);
@@ -127,25 +122,18 @@ Deno.serve(async (req) => {
       p_time: time,
       p_pct: paper[2] ? Number(paper[2]) : 0,
     })
-    : await admin.rpc("em_record_plan_purchase", {
+    : await admin.rpc("em_record_course_purchase", {
       p_user: user.id,
       p_token: token,
       p_product: productId,
-      p_tier: plan ? TIER[plan[1]] : TIER[up![2]],
-      p_from: up ? TIER[up[1]] : 0,
       p_order: p.orderId ?? null,
       p_time: time,
-      p_pct: plan && plan[2] ? Number(plan[2]) : 0,
+      p_pct: course![1] ? Number(course![1]) : 0,
     });
   if (error) {
     // P0001 carries a readable reason (e.g. discount not applied to this account).
     return json({ error: error.code === "P0001" ? error.message : "Could not save purchase" }, error.code === "P0001" ? 409 : 500);
   }
-  // A paper purchase returns the papers (older app versions read them);
-  // every purchase returns the plan.
-  const papers = paper ? (recorded as number[] | null) ?? [] : [];
-  const { data: tier } = paper ? await admin.rpc("em_plan_of", { p_user: user.id }) : { data: recorded };
-
   // Referral reward for whoever invited this learner (10%, paid monthly).
   if (!paper) await reportPayment({ userId: user.id, orderId: p.orderId ?? null, productId, paidAt: time });
 
@@ -158,5 +146,7 @@ Deno.serve(async (req) => {
     });
   }
 
-  return json({ tier: tier ?? 0, papers });
+  // Older app versions read the papers.
+  const papers = (recorded as number[] | null) ?? [];
+  return json({ unlocked: papers.length > 0, papers });
 });

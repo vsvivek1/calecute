@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:in_app_purchase/in_app_purchase.dart';
 
-import 'plan_access.dart';
+import 'course_access.dart';
 
 /// Google Play Billing through the in_app_purchase plugin.
 class PlayBilling implements StoreBilling {
@@ -64,7 +64,7 @@ class PlayBilling implements StoreBilling {
             },
           ));
         case PurchaseStatus.pending:
-          _errors.add('Payment is pending. Your plan opens when Google Play confirms it.');
+          _errors.add('Payment is pending. The course opens when Google Play confirms it.');
         case PurchaseStatus.canceled:
           _errors.add('Purchase cancelled.');
         case PurchaseStatus.error:

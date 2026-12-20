@@ -21,7 +21,7 @@ Future<void> main() async {
 
   final store = await LocalStore.open(energyCourse.id);
   // Google Play Billing on Android; the web unlocks with coupons only.
-  final access = PlanAccess(
+  final access = CourseAccess(
     pricing: energyCourse.pricing!,
     client: client,
     storageKey: energyCourse.id,

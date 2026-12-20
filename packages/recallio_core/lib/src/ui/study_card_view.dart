@@ -62,7 +62,7 @@ class StudyCardView extends StatefulWidget {
   final void Function(StudyRating rating, int seconds) onRate;
 
   /// False on plans without step-by-step numericals: a numerical shows its
-  /// question and final answer, with a note on what Premium adds.
+  /// question and final answer, with a note on what the full course adds.
   final bool stepByStep;
   final VoidCallback? onLockedSteps;
 
@@ -200,7 +200,7 @@ class _StudyCardViewState extends State<StudyCardView> {
                 child: TextButton.icon(
                   onPressed: widget.onLockedSteps,
                   icon: const Icon(Icons.lock_outline, size: 18),
-                  label: Text(t.seePlans),
+                  label: Text(t.seeCourse),
                 ),
               ),
             );

@@ -1,4 +1,4 @@
-import '../access/plans.dart';
+import '../access/pricing.dart';
 import '../model/learner.dart';
 
 class CourseSection {
