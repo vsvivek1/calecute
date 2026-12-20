@@ -8,6 +8,10 @@ LSS and USS prices are fixed and are not changed here.
 All plans cover all four papers, are paid once (no subscription) and stay
 open until the exam. The first 20 cards of every paper are free.
 
+Vivek considered monthly subscriptions on 20/12/2026 and kept one-time plans.
+Each plan also shows what it works out to per month until the learner's exam
+date (₹199 is about ₹22 a month in December 2026), marked "Pay once".
+
 | Plan | Price | Opens |
 |---|---|---|
 | Free | ₹0 | First 20 cards of each paper |

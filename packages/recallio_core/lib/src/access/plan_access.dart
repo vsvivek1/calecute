@@ -107,11 +107,20 @@ class PlanAccess extends ChangeNotifier {
 
   /// What this learner pays for [t] now: the difference when upgrading,
   /// the coupon price for a new plan. The store's own text when known.
-  String payPrice(PlanTier t) {
-    final pct = paid ? 0 : _pct;
-    final id = pricing.productFor(t, from: _tier, pct: pct);
-    final amount = paid ? pricing.upgradePrice(_tier, t) : pricing.discounted(pricing.priceOf(t), pct);
-    return _prices[id] ?? _label(amount);
+  String payPrice(PlanTier t) => _prices[_productFor(t)] ?? _label(_payAmount(t));
+
+  String _productFor(PlanTier t) => pricing.productFor(t, from: _tier, pct: paid ? 0 : _pct);
+
+  int _payAmount(PlanTier t) =>
+      paid ? pricing.upgradePrice(_tier, t) : pricing.discounted(pricing.priceOf(t), _pct);
+
+  /// What [payPrice] comes to for each month until [exam], as text. Null close
+  /// to the exam, or when the store charges in another currency.
+  String? payPerMonth(PlanTier t, {required DateTime now, required DateTime exam}) {
+    final store = _prices[_productFor(t)];
+    if (store != null && !store.startsWith(pricing.currency)) return null;
+    final m = CoursePricing.perMonth(_payAmount(t), now: now, exam: exam);
+    return m == null ? null : _label(m);
   }
 
   /// Plans this learner can still buy, cheapest first.

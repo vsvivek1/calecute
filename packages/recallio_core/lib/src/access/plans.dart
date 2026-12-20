@@ -110,6 +110,13 @@ class CoursePricing {
   int upgradePrice(PlanTier from, PlanTier to) =>
       from == PlanTier.free ? priceOf(to) : priceOf(to) - priceOf(from);
 
+  /// A one-time [amount] spread over the months from [now] to [exam], to the
+  /// nearest rupee. Null when less than two months are left.
+  static int? perMonth(int amount, {required DateTime now, required DateTime exam}) {
+    final months = exam.difference(now).inDays / 30.4;
+    return months < 2 ? null : (amount / months).round();
+  }
+
   int discounted(int amount, int pct) => (amount * (100 - pct) / 100).round();
 
   /// Play product for buying [to] while on [from], at [pct]% off.

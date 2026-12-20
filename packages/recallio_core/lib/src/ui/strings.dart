@@ -147,6 +147,9 @@ class T {
       };
   String get plansTitle => _('Choose your plan', 'നിങ്ങളുടെ പ്ലാൻ തിരഞ്ഞെടുക്കൂ');
   String get plansNote => _('One-time payment, valid until your exam. No subscription.', 'ഒറ്റത്തവണ പണമടവ്, പരീക്ഷ വരെ. സബ്സ്ക്രിപ്ഷൻ ഇല്ല.');
+  String payOnce(String? perMonth) => perMonth == null
+      ? _('Pay once', 'ഒറ്റത്തവണ പണമടവ്')
+      : _('Pay once. Works out to about $perMonth a month until your exam.', 'ഒറ്റത്തവണ പണമടവ്. പരീക്ഷ വരെ മാസം ഏകദേശം $perMonth മാത്രം.');
   String get yourPlan => _('Your plan', 'നിങ്ങളുടെ പ്ലാൻ');
   String get bestValue => _('Best value', 'ഏറ്റവും ലാഭം');
   String get planCurrent => _('Current plan', 'ഇപ്പോഴത്തെ പ്ലാൻ');

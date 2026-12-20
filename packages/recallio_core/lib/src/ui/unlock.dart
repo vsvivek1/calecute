@@ -174,6 +174,7 @@ class _PlansViewState extends State<PlansView> {
                   child: _PlanCard(
                     plan: p,
                     access: a,
+                    perMonth: a.payPerMonth(p, now: widget.controller.clock(), exam: widget.controller.examDate),
                     busy: busy,
                     onBuy: a.signedIn && a.canBuy ? () => _buy(a, p) : null,
                   ),
@@ -231,11 +232,12 @@ class _PlansViewState extends State<PlansView> {
 }
 
 class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.plan, required this.access, required this.busy, required this.onBuy});
+  const _PlanCard({required this.plan, required this.access, required this.busy, required this.onBuy, this.perMonth});
   final PlanTier plan;
   final PlanAccess access;
   final bool busy;
   final VoidCallback? onBuy;
+  final String? perMonth;
 
   @override
   Widget build(BuildContext context) {
@@ -274,6 +276,10 @@ class _PlanCard extends StatelessWidget {
           ],
           Text(canBuy ? pay : list, style: Theme.of(context).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w800)),
         ]),
+        if (canBuy) ...[
+          const SizedBox(height: 2),
+          Text(t.payOnce(perMonth), style: TextStyle(color: s.onSurfaceVariant)),
+        ],
         if (best && prev != PlanTier.free && gap > 0) ...[
           const SizedBox(height: 2),
           Text(t.onlyMore(CoursePricing.format(pr.currency, gap), prev),

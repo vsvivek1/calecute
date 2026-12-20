@@ -87,6 +87,20 @@ void main() {
     expect(b.tier, PlanTier.basic);
   });
 
+  test('the one-time price is also shown per month until the exam', () async {
+    final now = DateTime(2026, 12, 20);
+    final exam = DateTime(2027, 9, 24);
+    final a = PlanAccess(pricing: pricing, client: null, storageKey: 't');
+    await a.start();
+    String? per(PlanTier t) => a.payPerMonth(t, now: now, exam: exam);
+    expect([for (final t in CoursePricing.paid) per(t)], ['₹22', '₹49', '₹55']);
+    a.setCouponForTest(50, 'HALF');
+    expect(per(PlanTier.basic), '₹11');
+    await a.setTierForTest(PlanTier.basic);
+    expect(per(PlanTier.premium), '₹33', reason: 'an upgrade costs the difference');
+    expect(a.payPerMonth(PlanTier.premium, now: DateTime(2027, 8, 20), exam: exam), isNull);
+  });
+
   group('practice', () {
     const q = QuizBuilder();
 
