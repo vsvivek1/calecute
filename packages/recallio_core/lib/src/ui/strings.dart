@@ -146,21 +146,15 @@ class T {
         PlanFeature.reports => _('Weekly progress reports', 'ആഴ്ചതോറും പുരോഗതി റിപ്പോർട്ട്'),
       };
   String get plansTitle => _('Choose your plan', 'നിങ്ങളുടെ പ്ലാൻ തിരഞ്ഞെടുക്കൂ');
-  String get plansNote => _('Paid monthly. Cancel any time in Google Play.', 'മാസംതോറും പണമടയ്ക്കാം. എപ്പോൾ വേണമെങ്കിലും Google Play-ൽ റദ്ദാക്കാം.');
-  String perMonth(String price) => _('$price/month', 'മാസം $price');
-  String firstMonth(String price) => _('$price first month', 'ആദ്യ മാസം $price');
-  String thenMonthly(String price) => _('Then $price every month.', 'പിന്നീട് എല്ലാ മാസവും $price.');
-  String planRenews(String day) => _('Renews on $day', '$day-ന് പുതുക്കും');
-  String planEnds(String day) => _('Cancelled. Open until $day', 'റദ്ദാക്കി. $day വരെ ഉപയോഗിക്കാം');
-  String get managePlan => _('Change or cancel in Google Play', 'Google Play-ൽ മാറ്റുകയോ റദ്ദാക്കുകയോ ചെയ്യാം');
+  String get plansNote => _('One-time payment, valid until your exam. No subscription.', 'ഒറ്റത്തവണ പണമടവ്, പരീക്ഷ വരെ. സബ്സ്ക്രിപ്ഷൻ ഇല്ല.');
   String get yourPlan => _('Your plan', 'നിങ്ങളുടെ പ്ലാൻ');
   String get bestValue => _('Best value', 'ഏറ്റവും ലാഭം');
   String get planCurrent => _('Current plan', 'ഇപ്പോഴത്തെ പ്ലാൻ');
   String planIncludes(PlanTier below) => _('Everything in ${planName(below)}, plus:', '${planName(below)}-ലുള്ളതെല്ലാം, കൂടാതെ:');
-  String onlyMore(String amount, PlanTier than) => _('Only $amount a month more than ${planName(than)}', '${planName(than)}-നേക്കാൾ മാസം $amount മാത്രം കൂടുതൽ');
+  String onlyMore(String amount, PlanTier than) => _('Only $amount more than ${planName(than)}', '${planName(than)}-നേക്കാൾ $amount മാത്രം കൂടുതൽ');
   String getPlan(PlanTier p, String price) => _('Get ${planName(p)} · $price', '${planName(p)} എടുക്കാം · $price');
   String upgradeTo(PlanTier p, String price) => _('Upgrade to ${planName(p)} · $price', '${planName(p)}-ലേക്ക് മാറാം · $price');
-  String get upgradeNote => _('When you upgrade, you pay the difference for the days left this month. Then the new price every month.', 'മാറുമ്പോൾ ഈ മാസം ബാക്കിയുള്ള ദിവസങ്ങൾക്ക് വ്യത്യാസമുള്ള തുക മാത്രം. പിന്നീട് എല്ലാ മാസവും പുതിയ വില.');
+  String get upgradeNote => _('Upgrading costs only the difference.', 'മാറുമ്പോൾ വ്യത്യാസമുള്ള തുക മാത്രം.');
   String get seePlans => _('See plans', 'പ്ലാനുകൾ കാണുക');
   String seePlansFrom(String price) => _('See plans · from $price', 'പ്ലാനുകൾ കാണുക · $price മുതൽ');
   String inPlan(PlanTier p) => _('In ${planName(p)}', '${planName(p)}-ൽ');
@@ -172,8 +166,8 @@ class T {
       : _('$n free cards left.', 'ഇനി $n സൗജന്യ കാർഡുകൾ.');
   String unlockTitle(String paper) => _('Keep going with $paper', '$paper തുടർന്ന് പഠിക്കാം');
   String unlockBody(int free) => _(
-      'The first $free cards of each paper are free. A monthly plan opens every card of every paper.',
-      'ഓരോ പേപ്പറിലെയും ആദ്യ $free കാർഡുകൾ സൗജന്യമാണ്. ഒരു മാസ പ്ലാൻ എടുത്താൽ എല്ലാ പേപ്പറുകളിലെയും എല്ലാ കാർഡുകളും തുറക്കും.');
+      'The first $free cards of each paper are free. A plan opens every card of every paper until your exam.',
+      'ഓരോ പേപ്പറിലെയും ആദ്യ $free കാർഡുകൾ സൗജന്യമാണ്. ഒരു പ്ലാൻ എടുത്താൽ പരീക്ഷ വരെ എല്ലാ പേപ്പറുകളിലെയും എല്ലാ കാർഡുകളും തുറക്കും.');
   String get couponCode => _('Coupon code', 'കൂപ്പൺ കോഡ്');
   String get apply => _('Apply', 'ഉപയോഗിക്കുക');
   String couponOff(int pct, String code) => _('$code: $pct% off', '$code: $pct% കിഴിവ്');
@@ -181,7 +175,7 @@ class T {
   String get couponDone => _('Coupon accepted. Your plan is open.', 'കൂപ്പൺ സ്വീകരിച്ചു. നിങ്ങളുടെ പ്ലാൻ തുറന്നു.');
   String get signInToUnlock => _('Sign in first, so your plan stays with your account on phone and web.', 'ആദ്യം സൈൻ ഇൻ ചെയ്യൂ, പ്ലാൻ ഫോണിലും വെബിലും നിങ്ങളുടെ അക്കൗണ്ടിൽ ഉണ്ടാകും.');
   String get buyOnAndroid => _('Buying works in the Android app through Google Play. A plan you buy there opens here too.', 'Google Play വഴി Android ആപ്പിലാണ് വാങ്ങേണ്ടത്. അവിടെ വാങ്ങുന്ന പ്ലാൻ ഇവിടെയും തുറക്കും.');
-  String get checkoutNote => _('Paid through Google Play. Your plan renews every month at the price shown until you cancel in Google Play. After you cancel, it stays open till the end of the month you paid for.', 'Google Play വഴി പണമടയ്ക്കാം. Google Play-ൽ റദ്ദാക്കുന്നതുവരെ കാണിച്ച വിലയിൽ എല്ലാ മാസവും പ്ലാൻ പുതുക്കും. റദ്ദാക്കിയാലും പണമടച്ച മാസം തീരുംവരെ ഉപയോഗിക്കാം.');
+  String get checkoutNote => _('Paid through Google Play. Your plan opens as soon as the payment is confirmed.', 'Google Play വഴി പണമടയ്ക്കാം. പണമടവ് ഉറപ്പായാൽ ഉടൻ പ്ലാൻ തുറക്കും.');
 
   // Practice (offered after today's quota)
   String get dayQuizTitle => _('Day quiz', 'ഇന്നത്തെ ക്വിസ്');

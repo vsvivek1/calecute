@@ -1,7 +1,7 @@
 /// The three paid plans of a course and what each one opens.
 ///
-/// A plan covers the whole course (every paper) and is paid every month; it is
-/// open while the subscription is paid. A learner who has not bought a plan studies the first
+/// A plan covers the whole course (every paper) and is paid once; it lasts
+/// until the exam. A learner who has not bought a plan studies the first
 /// free cards of each paper.
 library;
 
@@ -72,7 +72,6 @@ class CoursePricing {
     required this.myPlanRpc,
     required this.applyCouponRpc,
     required this.verifyFunction,
-    required this.androidPackage,
     this.aiFunction,
     this.currency = '₹',
     this.bestValue = PlanTier.premium,
@@ -81,10 +80,10 @@ class CoursePricing {
   /// Cards of each paper a learner may study before buying a plan.
   final int freeCardsPerSection;
 
-  /// Monthly price of each paid plan, in rupees.
+  /// One-time price of each paid plan, in rupees.
   final Map<PlanTier, int> prices;
 
-  /// RPC returning the learner's plan and its dates (`em_my_plan_info`).
+  /// RPC returning the learner's plan level (0-3).
   final String myPlanRpc;
 
   /// RPC that applies a coupon: a discount at checkout, or opens a plan.
@@ -93,9 +92,6 @@ class CoursePricing {
   /// Edge Function that verifies a Play purchase token.
   final String verifyFunction;
 
-  /// The Play app the subscriptions belong to, for the manage/cancel link.
-  final String androidPackage;
-
   /// Edge Function that answers a doubt with AI (Premium).
   final String? aiFunction;
   final String currency;
@@ -103,32 +99,40 @@ class CoursePricing {
   /// The plan shown with the "Best value" badge.
   final PlanTier bestValue;
 
-  /// Coupon discounts that have their own Play offer (`off<pct>`), taken off
-  /// the first month.
+  /// Coupon discounts that have their own Play product (`plan_<tier>_off<pct>`).
   static const discounts = [10, 25, 50, 75, 90, 99];
 
   static const paid = [PlanTier.basic, PlanTier.standard, PlanTier.premium];
 
   int priceOf(PlanTier t) => prices[t] ?? 0;
 
+  /// What a learner on [from] pays to move up to [to]: the difference.
+  int upgradePrice(PlanTier from, PlanTier to) =>
+      from == PlanTier.free ? priceOf(to) : priceOf(to) - priceOf(from);
+
   int discounted(int amount, int pct) => (amount * (100 - pct) / 100).round();
 
-  /// Play subscription for [to]: `sub_<tier>`, or `sub_<tier>:off<pct>` for
-  /// the offer a coupon opens.
-  String productFor(PlanTier to, {int pct = 0}) => pct > 0 ? 'sub_${to.key}:off$pct' : 'sub_${to.key}';
+  /// Play product for buying [to] while on [from], at [pct]% off.
+  /// A new plan: `plan_<tier>` (`plan_<tier>_off<pct>` with a coupon).
+  /// An upgrade: `up_<from>_<to>`; coupons apply to new plans only.
+  String productFor(PlanTier to, {PlanTier from = PlanTier.free, int pct = 0}) {
+    if (from != PlanTier.free) return 'up_${from.key}_${to.key}';
+    return pct > 0 ? 'plan_${to.key}_off$pct' : 'plan_${to.key}';
+  }
 
   /// The plan a product opens, or null for a product of another kind.
   static PlanTier? tierOf(String productId) {
-    final m = RegExp(r'^sub_(basic|standard|premium)(?::off\d+)?$').firstMatch(productId);
-    return m == null ? null : PlanTier.values.byName(m.group(1)!);
+    final m = RegExp(r'^(?:plan_(basic|standard|premium)(?:_off\d+)?|up_(?:basic|standard)_(standard|premium))$')
+        .firstMatch(productId);
+    if (m == null) return null;
+    return PlanTier.values.byName(m.group(1) ?? m.group(2)!);
   }
 
-  /// Every subscription the paywall shows, for loading store prices.
-  Set<String> get products => {for (final t in paid) productFor(t)};
-
-  /// Google Play's page to change or cancel a subscription.
-  Uri manageUri(String product) =>
-      Uri.https('play.google.com', '/store/account/subscriptions', {'sku': product, 'package': androidPackage});
+  /// Every product the paywall may show, for loading store prices.
+  Set<String> productsFor(PlanTier current, int pct) => {
+        for (final t in paid)
+          if (t.index > current.index) productFor(t, from: current, pct: pct),
+      };
 
   static String format(String currency, int amount) {
     final s = '$amount';

@@ -6,19 +6,22 @@
 // means nothing is reported.
 //
 // Play does not return the price, so it comes from the price list below
-// (monthly, vivek, 2026-12-20, docs/recallio/PRICING.md). The amount the referral is
+// (vivek, 2026-11-29, docs/recallio/PRICING.md). The amount the referral is
 // worked on is the price less 18% GST (inside the price) and Google's 15%
 // service fee.
 const PRICE_PAISE: Record<string, number> = {
-  sub_basic: 19900,
-  sub_standard: 44900,
-  sub_premium: 49900,
+  plan_basic: 19900,
+  plan_standard: 44900,
+  plan_premium: 49900,
+  up_basic_standard: 25000,
+  up_basic_premium: 30000,
+  up_standard_premium: 5000,
 };
 const PLAY_FEE_BPS = 1500;
 
 /** Gross, GST and fee in paise for a Play product id, or null when unpriced (old paper products). */
 export function playAmounts(productId: string): { grossPaise: number; gstPaise: number; gatewayFeePaise: number } | null {
-  const m = /^(sub_(?:basic|standard|premium))(?:_off(\d{2}))?$/.exec(productId);
+  const m = /^(plan_(?:basic|standard|premium)|up_[a-z]+_[a-z]+)(?:_off(\d{2}))?$/.exec(productId);
   const list = m ? PRICE_PAISE[m[1]] : undefined;
   if (!list) return null;
   const grossPaise = Math.round((list * (100 - (m![2] ? Number(m![2]) : 0))) / 100);

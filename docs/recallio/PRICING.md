@@ -1,15 +1,14 @@
 # Recallio Energy Auditor — plans and prices
 
-Monthly prices approved by Vivek on 20/12/2026 (they replace the one-time plans
-of 29/11/2026, which were never on sale). Applies to the BEE Energy Auditor app
-only. LSS and USS prices are fixed and are not changed here.
+Approved by Vivek on 2026-11-29. Applies to the BEE Energy Auditor app only.
+LSS and USS prices are fixed and are not changed here.
 
 ## Plans
 
-All plans cover all four papers and are paid every month through Google Play.
-A plan is open while it is paid for. The first 20 cards of every paper are free.
+All plans cover all four papers, are paid once (no subscription) and stay
+open until the exam. The first 20 cards of every paper are free.
 
-| Plan | Price a month | Opens |
+| Plan | Price | Opens |
 |---|---|---|
 | Free | ₹0 | First 20 cards of each paper |
 | Basic | ₹199 | Every daily study card, day quiz (5 questions after the day's cards) |
@@ -19,65 +18,57 @@ A plan is open while it is paid for. The first 20 cards of every paper are free.
 The table lives in code as `PlanFeature` (`packages/recallio_core/lib/src/access/plans.dart`).
 Change it there and every screen follows.
 
-## Cancelling, failed payments and upgrades
+## Upgrades
 
-- Cancelled: the plan stays open to the end of the paid month, then closes.
-- Payment fails: Google's grace period applies (set in Play Console), then the
-  plan closes. Study progress is kept.
-- Upgrade: opens at once. Google charges the difference for the days left in
-  the month; the payment date stays the same and the new price follows.
-- Downgrade: cancel in Google Play, then buy the lower plan when it ends.
-- Paper buyers from earlier versions and opening coupons have Premium with no
-  end date.
+An upgrade costs the difference and is accepted only from a learner who
+already has the lower plan (checked in `em_record_plan_purchase`).
 
-The server asks Google again (`em-play-verify` with `refresh`) when a date has
-passed or a day has gone by since the last check, each time the app starts. A
-renewing plan stays open one extra day on the server, and a phone with no
-internet keeps it three days, while the renewal is being read.
+| From → to | Price | Play product |
+|---|---|---|
+| Basic → Standard | ₹250 | `up_basic_standard` |
+| Basic → Premium | ₹300 | `up_basic_premium` |
+| Standard → Premium | ₹50 | `up_standard_premium` |
 
-## Play subscriptions
+Coupons do not apply to upgrades.
 
-Create three subscriptions, each with one auto-renewing base plan billed
-monthly (base plan id `monthly`):
+## Play products (one-time, managed)
 
-| Product id | Price a month |
+| Product id | Price |
 |---|---|
-| `sub_basic` | ₹199 |
-| `sub_standard` | ₹449 |
-| `sub_premium` | ₹499 |
+| `plan_basic` | ₹199 |
+| `plan_standard` | ₹449 |
+| `plan_premium` | ₹499 |
+| `plan_<tier>_off10` | 10% off: ₹179 / ₹404 / ₹449 |
+| `plan_<tier>_off25` | 25% off: ₹149 / ₹337 / ₹374 |
+| `plan_<tier>_off50` | 50% off: ₹100 / ₹225 / ₹250 |
+| `plan_<tier>_off75` | 75% off: ₹50 / ₹112 / ₹125 |
+| `plan_<tier>_off90` | 90% off: ₹20 / ₹45 / ₹50 |
+| `plan_<tier>_off99` | 99% off: ₹2 / ₹4 / ₹5 |
+| `up_basic_standard`, `up_basic_premium`, `up_standard_premium` | ₹250 / ₹300 / ₹50 |
 
-Coupon offers, only needed if discount codes are used: on each base plan add a
-**developer determined** offer per discount, with that % off for **one** month.
+`<tier>` is `basic`, `standard` or `premium`. Coupon prices are the plan price
+less the discount, rounded to the nearest rupee (`CoursePricing.discounted`);
+check each against the app's plans sheet before saving it in Play Console.
+Google's minimum price may block the 99% products; leave those out if so.
 
-| Offer id | Basic | Standard | Premium |
-|---|---|---|---|
-| `off10` | ₹179 | ₹404 | ₹449 |
-| `off25` | ₹149 | ₹337 | ₹374 |
-| `off50` | ₹100 | ₹225 | ₹250 |
-| `off75` | ₹50 | ₹112 | ₹125 |
-| `off90` | ₹20 | ₹45 | ₹50 |
-| `off99` | ₹2 | ₹4 | ₹5 |
-
-Google's minimum price may block some offers; leave those out.
+The old `paper_N` and `paper_N_offPP` products stay accepted by the server
+so earlier app versions and restores keep working. Anyone who bought a paper
+(or redeemed an opening coupon) has Premium.
 
 ## Coupons
 
-- A discount code (`discount_pct` set) gives that % off the first month of a
-  new plan. The server accepts the offer only against a coupon claim of that %
-  made in the last 24 hours, and counts a use once.
+- A discount code (`discount_pct` set) gives that % off a new plan at checkout.
+  The server accepts the coupon price only against a coupon claim of that
+  % made in the last 24 hours, and counts a use once.
 - An opening code (no `discount_pct`, for reviewers and admins) opens Premium.
 
-## Setup steps (once, in this order)
+## Setup steps (once)
 
-1. Play Console → Monetize → Subscriptions: create and activate the three
-   subscriptions above. Deactivate any `paper_…`, `plan_…` and `up_…` one-time
-   products (do not delete them).
-2. Run migrations `0007_plans.sql` and `0008_monthly_plans.sql`
-   (`apps/energy/supabase/migrations`).
+1. Play Console → Monetize → In-app products: create the products above
+   (prices in INR) and activate them. Deactivate `paper_1`…`paper_4` and their
+   `_off` versions so new buyers see only plans (do not delete them).
+2. Run migration `apps/energy/supabase/migrations/0007_plans.sql`.
 3. Deploy the Edge Functions `em-play-verify` and `em-ai-help`.
-4. Set the Supabase secrets `GOOGLE_PLAY_SA_JSON` (its service account needs
-   "View financial data" and "Manage orders and subscriptions" in Play Console)
-   and `ANTHROPIC_API_KEY` (AI doubt help answers "not set up yet" until set).
-5. Upload the new app version to Internal testing and buy each plan with a
-   licence tester account (test months last 5 minutes).
-6. Update the Play listing from `apps/energy_app/android/fastlane/metadata`.
+4. Set the Supabase secret `ANTHROPIC_API_KEY` (AI doubt help answers
+   "not set up yet" until it is set).
+5. Update the Play listing from `apps/energy_app/android/fastlane/metadata`.
